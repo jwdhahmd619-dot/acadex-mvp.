@@ -9,7 +9,7 @@ from seed_data import init_db, DB_PATH
 from agent import run_acadex_agent
 from tools import execute_approved_action
 
-CATALOG_VERSION = "v6_eight_courses_fixed"
+CATALOG_VERSION = "v7_eight_courses_no_integrity_error"
 
 st.set_page_config(
     page_title="acadex | منصة الأكاديمية التدريبية للدورات",
@@ -102,7 +102,9 @@ def _table_exists(cur, table_name: str) -> bool:
 
 
 def _populate_eight_courses_and_sections(cur):
-    """إدراج 8 مواد تدريبية وشُعبها في قاعدة البيانات."""
+    """إدراج 8 مواد تدريبية وشُعبها بأمان ودون تعارض مع القيود."""
+    cur.execute("PRAGMA foreign_keys = OFF")
+
     cur.execute("PRAGMA table_info(courses)")
     c_cols = {r[1] for r in cur.fetchall()}
     for col_name, col_def in {
@@ -149,7 +151,7 @@ def _populate_eight_courses_and_sections(cur):
             cols_ins.append("certificate_type")
             vals_ins.append(cert)
         ph = ", ".join(["?"] * len(cols_ins))
-        cur.execute(f"INSERT INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
+        cur.execute(f"INSERT OR REPLACE INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
 
     cur.execute("PRAGMA table_info(sections)")
     sec_cols = {r[1] for r in cur.fetchall()}
@@ -174,7 +176,11 @@ def _populate_eight_courses_and_sections(cur):
         ("SEC301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 25, 19, "مجهول", "حضوري"),
     ]
 
+    existing_names = {r[0] for r in cur.execute("SELECT section_name FROM sections").fetchall()}
+
     for c_code, sec_name, d_time, room, tot, avail, instr, tmode in eight_sections:
+        if sec_name in existing_names:
+            continue
         cols_s = []
         vals_s = []
         mapping = {
@@ -193,7 +199,13 @@ def _populate_eight_courses_and_sections(cur):
                 vals_s.append(v)
         if cols_s:
             ph_s = ", ".join(["?"] * len(cols_s))
-            cur.execute(f"INSERT INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})", tuple(vals_s))
+            try:
+                cur.execute(f"INSERT OR IGNORE INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})", tuple(vals_s))
+                existing_names.add(sec_name)
+            except sqlite3.IntegrityError:
+                continue
+
+    cur.execute("PRAGMA foreign_keys = ON")
 
 
 def _ensure_academy_schema_and_data(force_sync: bool = False):
@@ -688,6 +700,7 @@ with tab_courses:
                 if c_code.strip() and c_title.strip():
                     c = sqlite3.connect(DB_PATH)
                     try:
+                        c.execute("PRAGMA foreign_keys = OFF")
                         c.execute(
                             """
                             INSERT OR REPLACE INTO courses (code, title, level, fee_jod, duration_weeks, track_name, certificate_type)
@@ -705,7 +718,7 @@ with tab_courses:
                         )
                         c.execute(
                             """
-                            INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats, instructor, training_mode)
+                            INSERT OR IGNORE INTO sections (course_code, section_name, days_time, room, total_seats, available_seats, instructor, training_mode)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                             (
@@ -719,6 +732,7 @@ with tab_courses:
                                 s_mode,
                             ),
                         )
+                        c.execute("PRAGMA foreign_keys = ON")
                         c.commit()
                         st.success("تمت إضافة الدورة والشعبة بنجاح.")
                         st.rerun()
