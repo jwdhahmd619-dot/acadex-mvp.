@@ -9,7 +9,7 @@ from seed_data import init_db, DB_PATH
 from agent import run_acadex_agent
 from tools import execute_approved_action
 
-CATALOG_VERSION = "v9_student_practical_cards"
+CATALOG_VERSION = "v11_isolated_chat_per_user"
 
 st.set_page_config(
     page_title="acadex | منصة الأكاديمية التدريبية للدورات",
@@ -371,6 +371,26 @@ def _send_reset_email(to_email: str, code: str) -> tuple[bool, str]:
         return False, "تعذر الإرسال عبر SMTP حالياً؛ تم عرض كود التحقق للمعاينة."
 
 
+def _get_user_chat_messages(username: str, role: str, academy_name: str, gov: str) -> list[dict]:
+    """إرجاع سجل محادثة منفصل ونظيف لكل مستخدم على حدة."""
+    if "chat_histories" not in st.session_state:
+        st.session_state.chat_histories = {}
+    if username not in st.session_state.chat_histories:
+        welcome_txt = (
+            f"أهلاً بك يا مسؤول في مساحة المحادثة الخاصة بك في **{academy_name}** (فرع {gov}). شات جديد ومستقل تماماً عن محادثات المتدربين."
+            if role == "admin"
+            else f"أهلاً بك في **{academy_name}** (فرع {gov})! احكيلي شو الدورة اللي حابب تسجل فيها أو اكتب كودك (مثل `STU-101`)."
+        )
+        st.session_state.chat_histories[username] = [
+            {
+                "role": "assistant",
+                "content": welcome_txt,
+                "logs": [],
+            }
+        ]
+    return st.session_state.chat_histories[username]
+
+
 _ensure_academy_schema_and_data()
 _init_users_state()
 
@@ -396,6 +416,7 @@ if "academy_policy" not in st.session_state:
 if "menu_labels" not in st.session_state:
     st.session_state.menu_labels = {
         "tab1": "💬 الاستقبال والتسجيل الذكي",
+        "admin_chat": "💬 شات المسؤول الخاص",
         "tab3": "📚 الدورات والشُعب التدريبية",
         "tab_plan": "📋 دوراتي وحالة الطلبات",
         "tab2": "👥 ملفات المتدربين (إدارة)",
@@ -491,9 +512,10 @@ if not st.session_state.authenticated:
 
 # -------------------- الجلسة بعد الدخول --------------------
 is_admin = st.session_state.user_role == "admin"
+current_user = st.session_state.username
 
 with st.sidebar:
-    st.markdown(f"**المستخدم:** `{st.session_state.username}`")
+    st.markdown(f"**المستخدم:** `{current_user}`")
     st.markdown(f"**الصلاحية:** {'إدارة الأكاديمية' if is_admin else 'متدرب (عرض ومحادثة)'}")
     if st.button("🚪 تسجيل الخروج", use_container_width=True):
         st.session_state.authenticated = False
@@ -523,7 +545,7 @@ with st.sidebar:
         if st.button("🔄 إعادة بناء وتحديث كل الدورات", use_container_width=True):
             init_db(reset=True)
             _ensure_academy_schema_and_data(force_sync=True)
-            st.session_state.messages = []
+            st.session_state.chat_histories = {}
             st.success("تم إعادة بناء قاعدة البيانات وإضافة المواد الثمانية.")
             st.rerun()
 
@@ -585,7 +607,7 @@ labels = st.session_state.menu_labels
 
 if is_admin:
     tab_chat, tab_courses, tab_plan, tab_students, tab_approvals, tab_settings = st.tabs([
-        labels["tab1"],
+        labels["admin_chat"],
         labels["tab3"],
         labels["tab_plan"],
         labels["tab2"],
@@ -602,18 +624,19 @@ else:
     tab_approvals = None
     tab_settings = None
 
-with tab_chat:
-    st.subheader("مساعد الأكاديمية الذكي للدورات والتسجيل")
-    if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {
-                "role": "assistant",
-                "content": f"أهلاً بك في **{st.session_state.academy_name}** (فرع {selected_gov})! احكيلي شو الدورة اللي حابب تسجل فيها أو اكتب كودك (مثل `STU-101`).",
-                "logs": [],
-            }
-        ]
+user_messages = _get_user_chat_messages(current_user, st.session_state.user_role, st.session_state.academy_name, selected_gov)
 
-    for msg in st.session_state.messages:
+with tab_chat:
+    col_title, col_clear = st.columns([4, 1])
+    with col_title:
+        st.subheader("مساعد الأكاديمية الذكي الخاص بك" if is_admin else "مساعد الأكاديمية الذكي للدورات والتسجيل")
+    with col_clear:
+        if st.button("🧹 شات جديد", use_container_width=True, key=f"clear_chat_{current_user}"):
+            st.session_state.chat_histories[current_user] = []
+            _get_user_chat_messages(current_user, st.session_state.user_role, st.session_state.academy_name, selected_gov)
+            st.rerun()
+
+    for msg in user_messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
             if is_admin and msg.get("logs"):
@@ -621,9 +644,14 @@ with tab_chat:
                     for log in msg["logs"]:
                         st.json(log)
 
-    prompt = st.chat_input("اكتب رسالتك... (مثال: شو دورات قواعد البيانات المتاحة أو بدي أسجل DB201 أنا STU-101)")
+    chat_placeholder = (
+        "اكتب سؤالك أو أمرك الإداري كمسؤول... (مثال: كم عدد المقاعد المتاحة في DB201)"
+        if is_admin
+        else "اكتب رسالتك... (مثال: شو دورات قواعد البيانات المتاحة أو بدي أسجل DB201 أنا STU-101)"
+    )
+    prompt = st.chat_input(chat_placeholder, key=f"chat_input_{current_user}")
     if prompt:
-        st.session_state.messages.append({"role": "user", "content": prompt, "logs": []})
+        user_messages.append({"role": "user", "content": prompt, "logs": []})
         with st.chat_message("user"):
             st.markdown(prompt)
 
@@ -638,10 +666,11 @@ with tab_chat:
 
         with st.chat_message("assistant"):
             with st.spinner("جاري فحص الدورات والشُعب..."):
-                history_clean = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]]
+                history_clean = [{"role": m["role"], "content": m["content"]} for m in user_messages[:-1]]
+                role_tag = "المسؤول" if is_admin else "المتدرب"
                 context_prefix = (
-                    f"[الأكاديمية: {st.session_state.academy_name} | الفرع: {selected_gov} | "
-                    f"الفترة: {study_mode} | خيارات: {prefs_text} | السياسة: {st.session_state.academy_policy}]\n"
+                    f"[المتحدث: {role_tag} ({current_user}) | الأكاديمية: {st.session_state.academy_name} | "
+                    f"الفرع: {selected_gov} | الفترة: {study_mode} | خيارات: {prefs_text} | السياسة: {st.session_state.academy_policy}]\n"
                 )
                 try:
                     result = run_acadex_agent(context_prefix + prompt, history_clean)
@@ -657,7 +686,7 @@ with tab_chat:
                         for log in logs:
                             st.json(log)
 
-        st.session_state.messages.append({"role": "assistant", "content": reply_text, "logs": logs})
+        user_messages.append({"role": "assistant", "content": reply_text, "logs": logs})
 
 with tab_courses:
     st.subheader("الدورات والشُعب التدريبية المتاحة (8 مواد)")
@@ -885,7 +914,7 @@ if is_admin and tab_settings is not None:
                 value=st.session_state.academy_policy,
                 height=90,
             )
-            t1 = st.text_input("اسم تبويب المحادثة", value=st.session_state.menu_labels["tab1"])
+            t_adm = st.text_input("اسم تبويب شات المسؤول", value=st.session_state.menu_labels["admin_chat"])
             t3 = st.text_input("اسم تبويب الدورات والشُعب", value=st.session_state.menu_labels["tab3"])
             tp = st.text_input("اسم تبويب دوراتي والطلبات", value=st.session_state.menu_labels["tab_plan"])
             t2 = st.text_input("اسم تبويب ملفات المتدربين (إدارة)", value=st.session_state.menu_labels["tab2"])
@@ -894,7 +923,8 @@ if is_admin and tab_settings is not None:
 
             if st.form_submit_button("حفظ إعدادات الأكاديمية"):
                 st.session_state.menu_labels = {
-                    "tab1": t1,
+                    **st.session_state.menu_labels,
+                    "admin_chat": t_adm,
                     "tab3": t3,
                     "tab_plan": tp,
                     "tab2": t2,
