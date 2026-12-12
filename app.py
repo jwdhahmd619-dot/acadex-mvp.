@@ -746,4 +746,143 @@ with tab_courses:
                     st.error("أدخل رمز الدورة واسمها.")
 
 with tab_plan:
-    st.subheader("
+    st.subheader("متابعة دوراتي وحالة طلبات التسجيل")
+    stu_lookup = st.selectbox("اختر كود المتدرب لعرض سجله:", ["STU-101", "STU-102", "STU-103"])
+
+    stu_info = students_df[students_df["student_code"] == stu_lookup]
+    if not stu_info.empty:
+        r = stu_info.iloc[0]
+        k1, k2, k3 = st.columns(3)
+        k1.metric("المسار التدريبي", str(r.get("track_or_major", "-")))
+        k2.metric("الهدف التدريبي", str(r.get("course_goal", "-")))
+        k3.metric("الحالة المالية", str(r.get("payment_status", "-")))
+
+    st.markdown("#### ⏳ طلبات التسجيل المرفوعة")
+    stu_apps = approvals_df[approvals_df["student_code"] == stu_lookup] if not approvals_df.empty else pd.DataFrame()
+    if stu_apps.empty:
+        st.info("لا توجد طلبات تسجيل مرفوعة لهذا الكود حالياً. اطلب التسجيل من المساعد الذكي.")
+    else:
+        st.dataframe(stu_apps, use_container_width=True, hide_index=True)
+
+    st.markdown("#### ✅ الدورات المسجلة والمعتمدة")
+    stu_enrs = enrollments_df[enrollments_df["student_code"] == stu_lookup] if not enrollments_df.empty else pd.DataFrame()
+    if stu_enrs.empty:
+        st.caption("لا توجد دورات معتمدة نهائياً بعد.")
+    else:
+        st.dataframe(stu_enrs, use_container_width=True, hide_index=True)
+
+if is_admin and tab_students is not None:
+    with tab_students:
+        st.subheader("ملفات المتدربين وحالاتهم")
+        st.dataframe(students_df, use_container_width=True, hide_index=True)
+
+        if not students_df.empty:
+            st.divider()
+            st.markdown("### ✏️ تعديل بيانات متدرب")
+            selected_stu = st.selectbox("اختر المتدرب", students_df["student_code"].tolist(), key="admin_stu_select")
+            stu_row = students_df[students_df["student_code"] == selected_stu].iloc[0]
+
+            with st.form("edit_student_form"):
+                c1, c2, c3 = st.columns(3)
+                cats = ["متدرب منتظم", "متدرب جديد", "مسار مهني"]
+                cur_cat = stu_row.get("student_category")
+                new_cat = c1.selectbox("الفئة", cats, index=cats.index(cur_cat) if cur_cat in cats else 0)
+                new_track = c2.text_input("المسار التدريبي", value=str(stu_row.get("track_or_major", "")))
+                new_goal = c3.text_input("الهدف التدريبي", value=str(stu_row.get("course_goal", "")))
+
+                c4, c5 = st.columns(2)
+                new_pay = c4.text_input("الحالة المالية", value=str(stu_row.get("payment_status", "")))
+                new_att = c5.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
+
+                if st.form_submit_button("حفظ تعديلات المتدرب"):
+                    c = sqlite3.connect(DB_PATH)
+                    try:
+                        c.execute(
+                            """
+                            UPDATE students
+                            SET student_category = ?, track_or_major = ?, course_goal = ?, payment_status = ?, attendance_rate = ?
+                            WHERE student_code = ?
+                            """,
+                            (new_cat, new_track, new_goal, new_pay, new_att, selected_stu),
+                        )
+                        c.commit()
+                        st.success("تم تحديث بيانات المتدرب.")
+                        st.rerun()
+                    finally:
+                        c.close()
+
+if is_admin and tab_approvals is not None:
+    with tab_approvals:
+        st.subheader("اعتماد طلبات التسجيل وإصدار الإيصالات")
+        if approvals_df.empty:
+            st.info("لا توجد طلبات حالياً.")
+        else:
+            for _, row in approvals_df.iterrows():
+                with st.container(border=True):
+                    c1, c2 = st.columns([3, 1])
+                    with c1:
+                        st.markdown(f"**طلب #{row['approval_id']}** | المتدرب: `{row['student_code']}` | الحالة: **{row['status']}**")
+                        st.write(row["summary_ar"])
+                        st.caption(f"الرسوم: {row['proposed_fee_jod']} دينار | الشعبة: {row['section_id']}")
+                    with c2:
+                        if row["status"] == "PENDING":
+                            if st.button(f"✅ اعتماد #{row['approval_id']}", key=f"app_{row['approval_id']}", use_container_width=True):
+                                exec_res = _approve_and_execute_safe(int(row["approval_id"]))
+                                if exec_res.get("ok"):
+                                    st.success(f"تم الاعتماد وتوليد الإيصال: {exec_res['receipt_pdf']}")
+                                    st.rerun()
+                                else:
+                                    st.error(exec_res.get("error", "تعذر التنفيذ."))
+                            if st.button(f"❌ رفض #{row['approval_id']}", key=f"rej_{row['approval_id']}", use_container_width=True):
+                                c = sqlite3.connect(DB_PATH)
+                                try:
+                                    c.execute("UPDATE approvals SET status = 'REJECTED' WHERE approval_id = ?", (int(row["approval_id"]),))
+                                    c.commit()
+                                    st.warning("تم رفض الطلب.")
+                                    st.rerun()
+                                finally:
+                                    c.close()
+
+        st.divider()
+        st.subheader("سجل التسجيلات المعتمدة والإيصالات (PDF)")
+        st.dataframe(enrollments_df, use_container_width=True, hide_index=True)
+        if not enrollments_df.empty:
+            for _, erow in enrollments_df.iterrows():
+                pdf_file = erow.get("receipt_path")
+                if pdf_file and os.path.exists(pdf_file):
+                    with open(pdf_file, "rb") as f:
+                        st.download_button(
+                            label=f"📄 تحميل إيصال {erow['student_code']} (PDF)",
+                            data=f,
+                            file_name=os.path.basename(pdf_file),
+                            mime="application/pdf",
+                            key=f"dl_{erow['enrollment_id']}",
+                        )
+
+if is_admin and tab_settings is not None:
+    with tab_settings:
+        st.subheader("تعديل أسماء القوائم وسياسة الأكاديمية")
+        with st.form("menu_settings_form"):
+            st.session_state.academy_policy = st.text_area(
+                "سياسة الأكاديمية (تُمرر للمساعد الذكي)",
+                value=st.session_state.academy_policy,
+                height=90,
+            )
+            t1 = st.text_input("اسم تبويب المحادثة", value=st.session_state.menu_labels["tab1"])
+            t3 = st.text_input("اسم تبويب الدورات والشُعب", value=st.session_state.menu_labels["tab3"])
+            tp = st.text_input("اسم تبويب دوراتي والطلبات", value=st.session_state.menu_labels["tab_plan"])
+            t2 = st.text_input("اسم تبويب ملفات المتدربين (إدارة)", value=st.session_state.menu_labels["tab2"])
+            t4 = st.text_input("اسم تبويب الموافقات (إدارة)", value=st.session_state.menu_labels["tab4"])
+            t5 = st.text_input("اسم تبويب الإعدادات (إدارة)", value=st.session_state.menu_labels["tab5"])
+
+            if st.form_submit_button("حفظ إعدادات الأكاديمية"):
+                st.session_state.menu_labels = {
+                    "tab1": t1,
+                    "tab3": t3,
+                    "tab_plan": tp,
+                    "tab2": t2,
+                    "tab4": t4,
+                    "tab5": t5,
+                }
+                st.success("تم تحديث القوائم والسياسة.")
+                st.rerun()
