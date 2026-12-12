@@ -9,7 +9,7 @@ from seed_data import init_db, DB_PATH
 from agent import run_acadex_agent
 from tools import execute_approved_action
 
-CATALOG_VERSION = "v8_all_sections_visible_clean_cards"
+CATALOG_VERSION = "v9_student_practical_cards"
 
 st.set_page_config(
     page_title="acadex | منصة الأكاديمية التدريبية للدورات",
@@ -114,7 +114,7 @@ def _populate_eight_courses_and_sections(cur):
     c_cols = {r[1] for r in c_info}
     for col_name, col_def in {
         "duration_weeks": "INTEGER DEFAULT 6",
-        "track_name": "TEXT DEFAULT 'هندسة البرمجيات وتطوير الويب'",
+        "track_name": "TEXT DEFAULT 'هندسة البرمجيات والويب'",
         "certificate_type": "TEXT DEFAULT 'شهادة إتمام معتمدة'",
     }.items():
         if col_name not in c_cols:
@@ -263,20 +263,20 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
             cur.execute("PRAGMA table_info(students)")
             s_cols = {r[1] for r in cur.fetchall()}
             for col_name, col_def in {
-                "student_category": "TEXT DEFAULT 'متدرب منتظم'",
-                "track_or_major": "TEXT DEFAULT 'قواعد البيانات'",
-                "course_goal": "TEXT DEFAULT 'تأهيل عملي'",
-                "payment_status": "TEXT DEFAULT 'منتظم'",
+                "student_category": "TEXT DEFAULT 'متوسط'",
+                "track_or_major": "TEXT DEFAULT 'متوسط'",
+                "course_goal": "TEXT DEFAULT '94%'",
+                "payment_status": "TEXT DEFAULT 'نشط'",
             }.items():
                 if col_name not in s_cols:
                     cur.execute(f"ALTER TABLE students ADD COLUMN {col_name} {col_def}")
 
             defaults = [
-                ("STU-101", "متدرب منتظم", "قواعد البيانات", "تأهيل عملي", "منتظم"),
-                ("STU-102", "متدرب جديد", "تطوير الويب", "بناء مشاريع", "قيد المتابعة"),
-                ("STU-103", "مسار مهني", "الأمن السيبراني", "شهادة مهنية", "حالة خاصة"),
+                ("STU-101", "متدرب منتظم", "متوسط", "94%", "نشط"),
+                ("STU-102", "متدرب جديد", "مبتدئ", "89%", "قيد التسجيل"),
+                ("STU-103", "مسار مهني", "متقدم", "97%", "نشط"),
             ]
-            for code, cat, track, goal, pay in defaults:
+            for code, cat, level_txt, att_txt, status_txt in defaults:
                 cur.execute(
                     """
                     UPDATE students
@@ -286,7 +286,7 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
                         payment_status = ?
                     WHERE student_code = ?
                     """,
-                    (cat, track, goal, pay, code),
+                    (cat, level_txt, att_txt, status_txt, code),
                 )
 
         if _table_exists(cur, "courses") and _table_exists(cur, "sections"):
@@ -529,9 +529,9 @@ with st.sidebar:
 
     st.info(
         "أكواد المتدربين للتجربة:\n"
-        "- `STU-101` (قواعد البيانات)\n"
-        "- `STU-102` (تطوير الويب)\n"
-        "- `STU-103` (الأمن السيبراني)"
+        "- `STU-101` (مستوى متوسط)\n"
+        "- `STU-102` (مستوى مبتدئ)\n"
+        "- `STU-103` (مستوى متقدم)"
     )
 
 conn = sqlite3.connect(DB_PATH)
@@ -770,9 +770,9 @@ with tab_plan:
     if not stu_info.empty:
         r = stu_info.iloc[0]
         k1, k2, k3 = st.columns(3)
-        k1.metric("المسار التدريبي", str(r.get("track_or_major", "غير محدد")))
-        k2.metric("الهدف التدريبي", str(r.get("course_goal", "تأهيل عملي")))
-        k3.metric("الحالة المالية", str(r.get("payment_status", "منتظم")))
+        k1.metric("المستوى التدريبي", str(r.get("track_or_major", "متوسط")))
+        k2.metric("نسبة الالتزام بالحضور", str(r.get("course_goal", "94%")))
+        k3.metric("حالة التسجيل", str(r.get("payment_status", "نشط")))
 
     st.markdown("#### ⏳ طلبات التسجيل المرفوعة")
     stu_apps = approvals_df[approvals_df["student_code"] == stu_lookup] if not approvals_df.empty else pd.DataFrame()
@@ -804,12 +804,12 @@ if is_admin and tab_students is not None:
                 cats = ["متدرب منتظم", "متدرب جديد", "مسار مهني"]
                 cur_cat = stu_row.get("student_category")
                 new_cat = c1.selectbox("الفئة", cats, index=cats.index(cur_cat) if cur_cat in cats else 0)
-                new_track = c2.text_input("المسار التدريبي", value=str(stu_row.get("track_or_major", "")))
-                new_goal = c3.text_input("الهدف التدريبي", value=str(stu_row.get("course_goal", "")))
+                new_track = c2.text_input("المستوى التدريبي", value=str(stu_row.get("track_or_major", "")))
+                new_goal = c3.text_input("نسبة الالتزام بالحضور", value=str(stu_row.get("course_goal", "")))
 
                 c4, c5 = st.columns(2)
-                new_pay = c4.text_input("الحالة المالية", value=str(stu_row.get("payment_status", "")))
-                new_att = c5.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
+                new_pay = c4.text_input("حالة التسجيل", value=str(stu_row.get("payment_status", "")))
+                new_att = c5.number_input("نسبة الإنجاز (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
 
                 if st.form_submit_button("حفظ تعديلات المتدرب"):
                     c = sqlite3.connect(DB_PATH)
