@@ -17,10 +17,33 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق واجهة وألوان محسّنة + خانة جانبية زجاجية + خط واضح للمربعات
+# تنسيق واجهة وألوان محسّنة + شريط علوي شفاف ومرن + خانة جانبية زجاجية
 st.markdown(
     """
     <style>
+        header[data-testid="stHeader"] {
+            background: transparent !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border-bottom: none !important;
+            height: 3.1rem !important;
+        }
+        header[data-testid="stHeader"] > div {
+            background: transparent !important;
+        }
+        header[data-testid="stHeader"] button,
+        header[data-testid="stHeader"] a {
+            color: #e2e8f0 !important;
+            background: rgba(15, 23, 42, 0.35) !important;
+            border: 1px solid rgba(125, 211, 252, 0.22) !important;
+            border-radius: 8px !important;
+        }
+        header[data-testid="stHeader"] button:hover,
+        header[data-testid="stHeader"] a:hover {
+            color: #7dd3fc !important;
+            background: rgba(14, 165, 233, 0.25) !important;
+            border-color: rgba(125, 211, 252, 0.45) !important;
+        }
         .stApp {
             background: radial-gradient(circle at 85% 10%, #1b3358 0%, #0d1526 52%, #070b14 100%);
             color: #f1f5f9;
