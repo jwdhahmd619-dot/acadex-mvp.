@@ -9,7 +9,7 @@ from seed_data import init_db, DB_PATH
 from agent import run_acadex_agent
 from tools import execute_approved_action
 
-CATALOG_VERSION = "v7_eight_courses_no_integrity_error"
+CATALOG_VERSION = "v8_all_sections_visible_clean_cards"
 
 st.set_page_config(
     page_title="acadex | منصة الأكاديمية التدريبية للدورات",
@@ -17,7 +17,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق واجهة وألوان محسّنة + خانة جانبية زجاجية (Glassmorphism)
+# تنسيق واجهة وألوان محسّنة + خانة جانبية زجاجية + خط واضح للمربعات
 st.markdown(
     """
     <style>
@@ -67,6 +67,10 @@ st.markdown(
         }
         div[data-testid="stMetricValue"] {
             color: #38bdf8;
+            font-size: 1.45rem !important;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
         }
         .stButton > button, .stFormSubmitButton > button {
             background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(59, 130, 246, 0.22));
@@ -102,11 +106,12 @@ def _table_exists(cur, table_name: str) -> bool:
 
 
 def _populate_eight_courses_and_sections(cur):
-    """إدراج 8 مواد تدريبية وشُعبها بأمان ودون تعارض مع القيود."""
+    """إدراج 8 مواد تدريبية وشُعبها مع تعبئة كافة الأعمدة الإلزامية في جدول sections."""
     cur.execute("PRAGMA foreign_keys = OFF")
 
     cur.execute("PRAGMA table_info(courses)")
-    c_cols = {r[1] for r in cur.fetchall()}
+    c_info = cur.fetchall()
+    c_cols = {r[1] for r in c_info}
     for col_name, col_def in {
         "duration_weeks": "INTEGER DEFAULT 6",
         "track_name": "TEXT DEFAULT 'هندسة البرمجيات وتطوير الويب'",
@@ -116,16 +121,17 @@ def _populate_eight_courses_and_sections(cur):
             cur.execute(f"ALTER TABLE courses ADD COLUMN {col_name} {col_def}")
 
     cur.execute("PRAGMA table_info(courses)")
-    c_cols = {r[1] for r in cur.fetchall()}
+    c_info = cur.fetchall()
+    c_cols = {r[1] for r in c_info}
 
     eight_courses = [
-        ("CS101", "أساسيات البرمجة بلغة Python", "مبتدئ", 65.0, 6, "هندسة البرمجيات وتطوير الويب", "شهادة إتمام معتمدة"),
+        ("CS101", "أساسيات البرمجة بلغة Python", "مبتدئ", 65.0, 6, "هندسة البرمجيات والويب", "شهادة إتمام معتمدة"),
         ("AI202", "مقدمة في الذكاء الاصطناعي والوكلاء", "متوسط", 85.0, 8, "الذكاء الاصطناعي والبيانات", "شهادة إتمام + مشروع تطبيقي"),
         ("DB201", "قواعد البيانات ونمذجة البيانات SQL", "متوسط", 70.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
         ("DB302", "إدارة قواعد البيانات وتحسين الاستعلامات", "متقدم", 85.0, 8, "قواعد البيانات والبيانات", "شهادة إتمام + تطبيق عملي"),
         ("BI240", "تحليل البيانات وبناء لوحات المتابعة", "متوسط", 80.0, 6, "الذكاء الاصطناعي والبيانات", "شهادة إتمام معتمدة"),
-        ("WEB210", "تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "هندسة البرمجيات وتطوير الويب", "شهادة إتمام + مشروع ويب"),
-        ("DS230", "هياكل البيانات والخوارزميات العملية", "متوسط", 75.0, 6, "هندسة البرمجيات وتطوير الويب", "شهادة إتمام معتمدة"),
+        ("WEB210", "تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "هندسة البرمجيات والويب", "شهادة إتمام + مشروع ويب"),
+        ("DS230", "هياكل البيانات والخوارزميات العملية", "متوسط", 75.0, 6, "هندسة البرمجيات والويب", "شهادة إتمام معتمدة"),
         ("SEC301", "أمن المعلومات والحماية السيبرانية", "متقدم", 90.0, 8, "الشبكات والأمن السيبراني", "شهادة إتمام + مختبر عملي"),
     ]
 
@@ -151,10 +157,11 @@ def _populate_eight_courses_and_sections(cur):
             cols_ins.append("certificate_type")
             vals_ins.append(cert)
         ph = ", ".join(["?"] * len(cols_ins))
-        cur.execute(f"INSERT OR REPLACE INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
+        cur.execute(f"INSERT INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
 
     cur.execute("PRAGMA table_info(sections)")
-    sec_cols = {r[1] for r in cur.fetchall()}
+    sec_info = cur.fetchall()
+    sec_cols = {r[1] for r in sec_info}
     for col_name, col_def in {
         "instructor": "TEXT DEFAULT 'مجهول'",
         "training_mode": "TEXT DEFAULT 'حضوري'",
@@ -163,7 +170,7 @@ def _populate_eight_courses_and_sections(cur):
             cur.execute(f"ALTER TABLE sections ADD COLUMN {col_name} {col_def}")
 
     cur.execute("PRAGMA table_info(sections)")
-    sec_cols = {r[1] for r in cur.fetchall()}
+    sec_info = cur.fetchall()
 
     eight_sections = [
         ("CS101", "شعبة بايثون المسائية A", "أحد وثلاثاء وخميس | 17:30 - 19:00", "مختبر البرمجة 1", 25, 18, "مجهول", "حضوري"),
@@ -176,40 +183,48 @@ def _populate_eight_courses_and_sections(cur):
         ("SEC301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 25, 19, "مجهول", "حضوري"),
     ]
 
-    existing_names = {r[0] for r in cur.execute("SELECT section_name FROM sections").fetchall()}
-
     for c_code, sec_name, d_time, room, tot, avail, instr, tmode in eight_sections:
-        if sec_name in existing_names:
-            continue
-        cols_s = []
-        vals_s = []
-        mapping = {
+        known_values = {
             "course_code": c_code,
             "section_name": sec_name,
             "days_time": d_time,
+            "schedule": d_time,
+            "time_slot": d_time,
             "room": room,
+            "location": room,
             "total_seats": int(tot),
+            "capacity": int(tot),
             "available_seats": int(avail),
+            "seats_left": int(avail),
             "instructor": instr,
             "training_mode": tmode,
+            "mode": tmode,
         }
-        for k, v in mapping.items():
-            if k in sec_cols:
-                cols_s.append(k)
-                vals_s.append(v)
+        cols_s = []
+        vals_s = []
+        for col in sec_info:
+            col_name = col[1]
+            col_type = (col[2] or "").upper()
+            not_null = col[3] == 1
+            is_pk = col[5] == 1
+            if is_pk and "INT" in col_type:
+                continue
+            if col_name in known_values:
+                cols_s.append(col_name)
+                vals_s.append(known_values[col_name])
+            elif not_null:
+                cols_s.append(col_name)
+                vals_s.append(0 if "INT" in col_type or "REAL" in col_type else "غير محدد")
+
         if cols_s:
             ph_s = ", ".join(["?"] * len(cols_s))
-            try:
-                cur.execute(f"INSERT OR IGNORE INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})", tuple(vals_s))
-                existing_names.add(sec_name)
-            except sqlite3.IntegrityError:
-                continue
+            cur.execute(f"INSERT INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})", tuple(vals_s))
 
     cur.execute("PRAGMA foreign_keys = ON")
 
 
 def _ensure_academy_schema_and_data(force_sync: bool = False):
-    """تهيئة الجداول وضمان وجود المواد الثمانية وشُعبها بدون أخطاء."""
+    """تهيئة الجداول وضمان ظهور المواد الثمانية وشُعبها في الجدول."""
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     need_init = (not os.path.exists(DB_PATH)) or (not _table_exists(cur, "approvals")) or (not _table_exists(cur, "courses"))
@@ -227,15 +242,21 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
     db_ver = row[0] if row else ""
 
     courses_count = 0
+    sections_count = 0
     if _table_exists(cur, "courses"):
         cur.execute("SELECT COUNT(*) FROM courses")
-        cnt_row = cur.fetchone()
-        courses_count = int(cnt_row[0]) if cnt_row else 0
+        r1 = cur.fetchone()
+        courses_count = int(r1[0]) if r1 else 0
+    if _table_exists(cur, "sections"):
+        cur.execute("SELECT COUNT(*) FROM sections")
+        r2 = cur.fetchone()
+        sections_count = int(r2[0]) if r2 else 0
 
     if (
         force_sync
         or db_ver != CATALOG_VERSION
-        or courses_count != 8
+        or courses_count < 8
+        or sections_count < 8
         or st.session_state.get("catalog_ver") != CATALOG_VERSION
     ):
         if _table_exists(cur, "students"):
@@ -243,26 +264,26 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
             s_cols = {r[1] for r in cur.fetchall()}
             for col_name, col_def in {
                 "student_category": "TEXT DEFAULT 'متدرب منتظم'",
-                "track_or_major": "TEXT DEFAULT 'قواعد البيانات والبيانات'",
-                "course_goal": "TEXT DEFAULT 'تطوير المهارات العملية وسوق العمل'",
-                "payment_status": "TEXT DEFAULT 'مدفوع / منتظم'",
+                "track_or_major": "TEXT DEFAULT 'قواعد البيانات'",
+                "course_goal": "TEXT DEFAULT 'تأهيل عملي'",
+                "payment_status": "TEXT DEFAULT 'منتظم'",
             }.items():
                 if col_name not in s_cols:
                     cur.execute(f"ALTER TABLE students ADD COLUMN {col_name} {col_def}")
 
             defaults = [
-                ("STU-101", "متدرب منتظم", "قواعد البيانات والبيانات", "تأهيل عملي لسوق العمل", "منتظم"),
-                ("STU-102", "متدرب جديد", "هندسة البرمجيات وتطوير الويب", "بناء مشاريع عملية", "متابعة مالية"),
-                ("STU-103", "مسار مهني", "الشبكات والأمن السيبراني", "الاستعداد للشهادات المهنية", "حالة خاصة"),
+                ("STU-101", "متدرب منتظم", "قواعد البيانات", "تأهيل عملي", "منتظم"),
+                ("STU-102", "متدرب جديد", "تطوير الويب", "بناء مشاريع", "قيد المتابعة"),
+                ("STU-103", "مسار مهني", "الأمن السيبراني", "شهادة مهنية", "حالة خاصة"),
             ]
             for code, cat, track, goal, pay in defaults:
                 cur.execute(
                     """
                     UPDATE students
-                    SET student_category = COALESCE(NULLIF(student_category, ''), ?),
-                        track_or_major = COALESCE(NULLIF(track_or_major, ''), ?),
-                        course_goal = COALESCE(NULLIF(course_goal, ''), ?),
-                        payment_status = COALESCE(NULLIF(payment_status, ''), ?)
+                    SET student_category = ?,
+                        track_or_major = ?,
+                        course_goal = ?,
+                        payment_status = ?
                     WHERE student_code = ?
                     """,
                     (cat, track, goal, pay, code),
@@ -508,9 +529,9 @@ with st.sidebar:
 
     st.info(
         "أكواد المتدربين للتجربة:\n"
-        "- `STU-101` (قواعد بيانات والبيانات)\n"
-        "- `STU-102` (هندسة البرمجيات وتطوير الويب)\n"
-        "- `STU-103` (الشبكات والأمن السيبراني)"
+        "- `STU-101` (قواعد البيانات)\n"
+        "- `STU-102` (تطوير الويب)\n"
+        "- `STU-103` (الأمن السيبراني)"
     )
 
 conn = sqlite3.connect(DB_PATH)
@@ -519,24 +540,24 @@ courses_df = pd.read_sql_query("SELECT * FROM courses", conn)
 sections_df = pd.read_sql_query(
     """
     SELECT
-        s.section_id AS "رقم الشعبة",
-        s.course_code AS "رمز الدورة",
+        COALESCE(s.section_id, 0) AS "رقم الشعبة",
+        c.code AS "رمز الدورة",
         c.title AS "اسم الدورة",
         c.track_name AS "المسار التدريبي",
         c.duration_weeks AS "المدة (أسابيع)",
         c.level AS "المستوى",
         c.fee_jod AS "الرسوم (د.أ)",
         c.certificate_type AS "الشهادة",
-        s.section_name AS "اسم الشعبة",
+        COALESCE(s.section_name, 'شعبة مسائية A') AS "اسم الشعبة",
         COALESCE(NULLIF(s.instructor, ''), 'مجهول') AS "المدرب",
-        s.training_mode AS "نمط التدريب",
-        s.days_time AS "الأيام والوقت",
-        s.room AS "القاعة / المنصة",
-        s.available_seats AS "المقاعد المتاحة",
-        s.total_seats AS "إجمالي المقاعد"
-    FROM sections s
-    JOIN courses c ON s.course_code = c.code
-    ORDER BY s.course_code, s.section_id
+        COALESCE(s.training_mode, 'حضوري') AS "نمط التدريب",
+        COALESCE(s.days_time, 'أحد وثلاثاء | 18:00 - 20:00') AS "الأيام والوقت",
+        COALESCE(s.room, 'مختبر التدريب 1') AS "القاعة / المنصة",
+        COALESCE(s.available_seats, 20) AS "المقاعد المتاحة",
+        COALESCE(s.total_seats, 25) AS "إجمالي المقاعد"
+    FROM courses c
+    LEFT JOIN sections s ON s.course_code = c.code
+    ORDER BY c.code, s.section_id
     """,
     conn,
 )
@@ -677,7 +698,7 @@ with tab_courses:
                 "المسار التدريبي",
                 [
                     "قواعد البيانات والبيانات",
-                    "هندسة البرمجيات وتطوير الويب",
+                    "هندسة البرمجيات والويب",
                     "الذكاء الاصطناعي والبيانات",
                     "الشبكات والأمن السيبراني",
                 ],
@@ -718,7 +739,7 @@ with tab_courses:
                         )
                         c.execute(
                             """
-                            INSERT OR IGNORE INTO sections (course_code, section_name, days_time, room, total_seats, available_seats, instructor, training_mode)
+                            INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats, instructor, training_mode)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                             (
@@ -749,9 +770,9 @@ with tab_plan:
     if not stu_info.empty:
         r = stu_info.iloc[0]
         k1, k2, k3 = st.columns(3)
-        k1.metric("المسار التدريبي", str(r.get("track_or_major", "-")))
-        k2.metric("الهدف التدريبي", str(r.get("course_goal", "-")))
-        k3.metric("الحالة المالية", str(r.get("payment_status", "-")))
+        k1.metric("المسار التدريبي", str(r.get("track_or_major", "غير محدد")))
+        k2.metric("الهدف التدريبي", str(r.get("course_goal", "تأهيل عملي")))
+        k3.metric("الحالة المالية", str(r.get("payment_status", "منتظم")))
 
     st.markdown("#### ⏳ طلبات التسجيل المرفوعة")
     stu_apps = approvals_df[approvals_df["student_code"] == stu_lookup] if not approvals_df.empty else pd.DataFrame()
