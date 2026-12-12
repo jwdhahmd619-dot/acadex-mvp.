@@ -11,7 +11,7 @@ from tools import (
 
 load_dotenv()
 
-DEFAULT_MODEL = os.getenv("ACADEX_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+DEFAULT_MODEL = os.getenv("ACADEX_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
 
 SYSTEM_INSTRUCTION = """
 أنت مساعد ذكي ودود ومرن في منصة "acadex" وتتحاور بطبيعية وبسلاسة باللهجة الأردنية كما في محادثة حقيقية.
