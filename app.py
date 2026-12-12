@@ -9,7 +9,7 @@ from seed_data import init_db, DB_PATH
 from agent import run_acadex_agent
 from tools import execute_approved_action
 
-CATALOG_VERSION = "v4_no_it_unknown_instructor"
+CATALOG_VERSION = "v5_eight_courses_clean"
 
 st.set_page_config(
     page_title="acadex | منصة الأكاديمية التدريبية للدورات",
@@ -105,8 +105,8 @@ def _table_exists(table_name: str) -> bool:
     return exists
 
 
-def _populate_courses_and_sections(cur):
-    """إدراج وتحديث دورات وشُعب متعددة (قواعد بيانات، برمجة، شبكات، أمن معلومات، ذكاء اصطناعي)."""
+def _populate_eight_courses_and_sections(cur):
+    """إدراج 8 مواد تدريبية وشُعبها في قاعدة البيانات."""
     cur.execute("PRAGMA table_info(courses)")
     c_cols = {r[1] for r in cur.fetchall()}
     for col_name, col_def in {
@@ -120,57 +120,40 @@ def _populate_courses_and_sections(cur):
     cur.execute("PRAGMA table_info(courses)")
     c_cols = {r[1] for r in cur.fetchall()}
 
-    courses_catalog = [
+    eight_courses = [
         ("CS101", "أساسيات البرمجة بلغة Python", "مبتدئ", 65.0, 6, "هندسة البرمجيات وتطوير الويب", "شهادة إتمام معتمدة"),
         ("AI202", "مقدمة في الذكاء الاصطناعي والوكلاء", "متوسط", 85.0, 8, "الذكاء الاصطناعي والبيانات", "شهادة إتمام + مشروع تطبيقي"),
-        ("ENG105", "المحادثة الأكاديمية والكتابة التقنية", "مبتدئ", 50.0, 4, "المهارات الرقمية واللغات", "شهادة حضور ومهارة"),
         ("DB201", "قواعد البيانات ونمذجة البيانات SQL", "متوسط", 70.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
         ("DB302", "إدارة قواعد البيانات وتحسين الاستعلامات", "متقدم", 85.0, 8, "قواعد البيانات والبيانات", "شهادة إتمام + تطبيق عملي"),
-        ("BI240", "تحليل البيانات وبناء لوحات المتابعة", "متوسط", 80.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
+        ("BI240", "تحليل البيانات وبناء لوحات المتابعة", "متوسط", 80.0, 6, "الذكاء الاصطناعي والبيانات", "شهادة إتمام معتمدة"),
         ("WEB210", "تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "هندسة البرمجيات وتطوير الويب", "شهادة إتمام + مشروع ويب"),
         ("DS230", "هياكل البيانات والخوارزميات العملية", "متوسط", 75.0, 6, "هندسة البرمجيات وتطوير الويب", "شهادة إتمام معتمدة"),
-        ("NET202", "شبكات الحاسوب وبروتوكولات الاتصال", "مبتدئ - متوسط", 75.0, 6, "الشبكات والأمن السيبراني", "شهادة إتمام معتمدة"),
         ("SEC301", "أمن المعلومات والحماية السيبرانية", "متقدم", 90.0, 8, "الشبكات والأمن السيبراني", "شهادة إتمام + مختبر عملي"),
     ]
 
-    for code, title, level, fee, weeks, track, cert in courses_catalog:
-        cur.execute("SELECT 1 FROM courses WHERE code = ?", (code,))
-        exists = cur.fetchone() is not None
-        if not exists:
-            cols_ins = ["code", "title"]
-            vals_ins = [code, title]
-            if "level" in c_cols:
-                cols_ins.append("level")
-                vals_ins.append(level)
-            if "fee_jod" in c_cols:
-                cols_ins.append("fee_jod")
-                vals_ins.append(float(fee))
-            if "duration_weeks" in c_cols:
-                cols_ins.append("duration_weeks")
-                vals_ins.append(int(weeks))
-            if "track_name" in c_cols:
-                cols_ins.append("track_name")
-                vals_ins.append(track)
-            if "certificate_type" in c_cols:
-                cols_ins.append("certificate_type")
-                vals_ins.append(cert)
-            ph = ", ".join(["?"] * len(cols_ins))
-            cur.execute(f"INSERT OR IGNORE INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
-        else:
-            updates = []
-            u_vals = []
-            if "track_name" in c_cols:
-                updates.append("track_name = ?")
-                u_vals.append(track)
-            if "duration_weeks" in c_cols:
-                updates.append("duration_weeks = ?")
-                u_vals.append(int(weeks))
-            if "certificate_type" in c_cols:
-                updates.append("certificate_type = ?")
-                u_vals.append(cert)
-            if updates:
-                u_vals.append(code)
-                cur.execute(f"UPDATE courses SET {', '.join(updates)} WHERE code = ?", tuple(u_vals))
+    cur.execute("DELETE FROM sections")
+    cur.execute("DELETE FROM courses")
+
+    for code, title, level, fee, weeks, track, cert in eight_courses:
+        cols_ins = ["code", "title"]
+        vals_ins = [code, title]
+        if "level" in c_cols:
+            cols_ins.append("level")
+            vals_ins.append(level)
+        if "fee_jod" in c_cols:
+            cols_ins.append("fee_jod")
+            vals_ins.append(float(fee))
+        if "duration_weeks" in c_cols:
+            cols_ins.append("duration_weeks")
+            vals_ins.append(int(weeks))
+        if "track_name" in c_cols:
+            cols_ins.append("track_name")
+            vals_ins.append(track)
+        if "certificate_type" in c_cols:
+            cols_ins.append("certificate_type")
+            vals_ins.append(cert)
+        ph = ", ".join(["?"] * len(cols_ins))
+        cur.execute(f"INSERT INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
 
     cur.execute("PRAGMA table_info(sections)")
     sec_cols = {r[1] for r in cur.fetchall()}
@@ -183,27 +166,19 @@ def _populate_courses_and_sections(cur):
 
     cur.execute("PRAGMA table_info(sections)")
     sec_cols = {r[1] for r in cur.fetchall()}
-    if "instructor" in sec_cols:
-        cur.execute("UPDATE sections SET instructor = 'مجهول'")
 
-    existing_sections = {r[0] for r in cur.execute("SELECT section_name FROM sections").fetchall()}
-
-    sections_catalog = [
-        ("DB201", "شعبة قواعد البيانات المسائية A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر قواعد البيانات 1", 30, 24, "مجهول", "حضوري"),
-        ("DB201", "شعبة قواعد البيانات أونلاين B", "إثنين وأربعاء | 19:00 - 21:00", "قاعة أونلاين 1", 35, 29, "مجهول", "أونلاين"),
+    eight_sections = [
+        ("CS101", "شعبة بايثون المسائية A", "أحد وثلاثاء وخميس | 17:30 - 19:00", "مختبر البرمجة 1", 25, 18, "مجهول", "حضوري"),
+        ("AI202", "شعبة الذكاء الاصطناعي والوكلاء A", "أحد وثلاثاء | 18:00 - 20:00", "مختبر الذكاء الاصطناعي", 24, 16, "مجهول", "حضوري"),
+        ("DB201", "شعبة قواعد البيانات SQL المسائية A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر قواعد البيانات 1", 30, 24, "مجهول", "حضوري"),
         ("DB302", "شعبة إدارة قواعد البيانات A", "أحد وخميس | 18:00 - 20:00", "مختبر قواعد البيانات 2", 25, 20, "مجهول", "حضوري"),
-        ("BI240", "شعبة تحليل البيانات وبناء التقارير A", "إثنين وأربعاء | 16:30 - 18:30", "مختبر البيانات", 30, 24, "مجهول", "حضوري"),
-        ("WEB210", "شعبة تطوير الويب A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر البرمجة 3", 30, 26, "مجهول", "حضوري"),
-        ("WEB210", "شعبة تطوير الويب أونلاين B", "إثنين وأربعاء | 19:30 - 21:30", "قاعة أونلاين 2", 35, 28, "مجهول", "أونلاين"),
-        ("DS230", "شعبة هياكل البيانات والخوارزميات A", "السبت | 11:00 - 14:00", "مختبر البرمجة 1", 28, 22, "مجهول", "مدمج"),
-        ("NET202", "شعبة شبكات الحاسوب A", "أحد وثلاثاء | 16:00 - 18:00", "مختبر الشبكات", 30, 23, "مجهول", "حضوري"),
+        ("BI240", "شعبة تحليل البيانات ولوحات المتابعة A", "إثنين وأربعاء | 16:30 - 18:30", "مختبر البيانات", 30, 24, "مجهول", "أونلاين"),
+        ("WEB210", "شعبة تطوير الويب الحديثة A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر البرمجة 3", 30, 26, "مجهول", "حضوري"),
+        ("DS230", "شعبة هياكل البيانات والخوارزميات A", "السبت | 11:00 - 14:00", "مختبر البرمجة 2", 28, 22, "مجهول", "مدمج"),
         ("SEC301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 25, 19, "مجهول", "حضوري"),
-        ("AI202", "شعبة الذكاء الاصطناعي أونلاين B", "السبت | 14:00 - 17:00", "قاعة أونلاين 1", 30, 22, "مجهول", "أونلاين"),
     ]
 
-    for c_code, sec_name, d_time, room, tot, avail, instr, tmode in sections_catalog:
-        if sec_name in existing_sections:
-            continue
+    for c_code, sec_name, d_time, room, tot, avail, instr, tmode in eight_sections:
         cols_s = []
         vals_s = []
         mapping = {
@@ -222,15 +197,11 @@ def _populate_courses_and_sections(cur):
                 vals_s.append(v)
         if cols_s:
             ph_s = ", ".join(["?"] * len(cols_s))
-            cur.execute(
-                f"INSERT OR IGNORE INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})",
-                tuple(vals_s),
-            )
-            existing_sections.add(sec_name)
+            cur.execute(f"INSERT INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})", tuple(vals_s))
 
 
 def _ensure_academy_schema_and_data(force_sync: bool = False):
-    """تهيئة الجداول وإدراج الدورات والشُعب وتحديث المسارات والمدرب."""
+    """تهيئة الجداول وضمان وجود المواد الثمانية وشُعبها."""
     if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
         init_db(reset=True)
 
@@ -242,7 +213,15 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
     row = cur.fetchone()
     db_ver = row[0] if row else ""
 
-    if force_sync or db_ver != CATALOG_VERSION or st.session_state.get("catalog_ver") != CATALOG_VERSION:
+    cur.execute("SELECT COUNT(*) FROM courses") if _table_exists("courses") else None
+    courses_count = cur.fetchone()[0] if _table_exists("courses") else 0
+
+    if (
+        force_sync
+        or db_ver != CATALOG_VERSION
+        or courses_count != 8
+        or st.session_state.get("catalog_ver") != CATALOG_VERSION
+    ):
         if _table_exists("students"):
             cur.execute("PRAGMA table_info(students)")
             s_cols = {r[1] for r in cur.fetchall()}
@@ -274,7 +253,7 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
                 )
 
         if _table_exists("courses") and _table_exists("sections"):
-            _populate_courses_and_sections(cur)
+            _populate_eight_courses_and_sections(cur)
 
         cur.execute(
             "INSERT OR REPLACE INTO meta_state (k, v) VALUES ('catalog_version', ?)",
@@ -508,7 +487,7 @@ with st.sidebar:
             init_db(reset=True)
             _ensure_academy_schema_and_data(force_sync=True)
             st.session_state.messages = []
-            st.success("تم إعادة بناء قاعدة البيانات وإضافة جميع الدورات والشُعب.")
+            st.success("تم إعادة بناء قاعدة البيانات وإضافة المواد الثمانية.")
             st.rerun()
 
     st.info(
@@ -644,7 +623,7 @@ with tab_chat:
         st.session_state.messages.append({"role": "assistant", "content": reply_text, "logs": logs})
 
 with tab_courses:
-    st.subheader("الدورات والشُعب التدريبية المتاحة")
+    st.subheader("الدورات والشُعب التدريبية المتاحة (8 مواد)")
 
     f1, f2, f3 = st.columns([2, 1.4, 1])
     q_search = f1.text_input("ابحث باسم الدورة، المسار، أو المدرب", placeholder="مثال: قواعد البيانات أو شبكات أو مجهول")
@@ -683,9 +662,8 @@ with tab_courses:
                 [
                     "قواعد البيانات والبيانات",
                     "هندسة البرمجيات وتطوير الويب",
-                    "الشبكات والأمن السيبراني",
                     "الذكاء الاصطناعي والبيانات",
-                    "المهارات الرقمية واللغات",
+                    "الشبكات والأمن السيبراني",
                 ],
             )
             c_weeks = c4.number_input("مدة الدورة (أسابيع)", min_value=1, max_value=24, value=6)
