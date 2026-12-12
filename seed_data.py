@@ -117,7 +117,116 @@ def init_db(reset: bool = False):
 
     conn.commit()
     conn.close()
+    seed_extra_it_courses(DB_PATH)
     print(f"Database initialized successfully at {DB_PATH}")
+
+
+def seed_extra_it_courses(db_path: str = DB_PATH) -> None:
+    """إضافة دورات وشُعب إضافية في قواعد البيانات وتكنولوجيا المعلومات بشكل آمن ومتكرر."""
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+
+    cur.execute("PRAGMA table_info(courses)")
+    c_cols = {row[1] for row in cur.fetchall()}
+    for col, col_type in {
+        "duration_weeks": "INTEGER DEFAULT 6",
+        "track_name": "TEXT DEFAULT 'تكنولوجيا المعلومات IT'",
+        "certificate_type": "TEXT DEFAULT 'شهادة إتمام معتمدة'",
+    }.items():
+        if col not in c_cols:
+            cur.execute(f"ALTER TABLE courses ADD COLUMN {col} {col_type}")
+
+    cur.execute("PRAGMA table_info(sections)")
+    s_cols = {row[1] for row in cur.fetchall()}
+    for col, col_type in {
+        "instructor": "TEXT DEFAULT 'م. أحمد الجوده'",
+        "training_mode": "TEXT DEFAULT 'حضوري'",
+    }.items():
+        if col not in s_cols:
+            cur.execute(f"ALTER TABLE sections ADD COLUMN {col} {col_type}")
+
+    extra_courses = [
+        ("DB201", "قواعد البيانات ونمذجة البيانات SQL", "متوسط", 70.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
+        ("DB302", "إدارة قواعد البيانات وتحسين الأداء", "متقدم", 85.0, 8, "قواعد البيانات والبيانات", "شهادة إتمام + تطبيق عملي"),
+        ("IT201", "أساسيات تكنولوجيا المعلومات (IT Fundamentals)", "مبتدئ", 65.0, 5, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+        ("IT205", "إدارة أنظمة التشغيل والخوادم", "متوسط", 80.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+        ("NET202", "شبكات الحاسوب وبروتوكولات الاتصال", "مبتدئ - متوسط", 75.0, 6, "الشبكات والأمن السيبراني", "شهادة إتمام معتمدة"),
+        ("SEC301", "أمن المعلومات والحماية السيبرانية", "متقدم", 90.0, 8, "الشبكات والأمن السيبراني", "شهادة إتمام + مختبر عملي"),
+        ("WEB210", "تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "البرمجة وتطوير التطبيقات", "شهادة إتمام + مشروع ويب"),
+        ("DS230", "تراكيب البيانات والخوارزميات", "متوسط", 75.0, 6, "البرمجة وتطوير التطبيقات", "شهادة إتمام معتمدة"),
+    ]
+
+    cur.execute("PRAGMA table_info(courses)")
+    c_cols = {row[1] for row in cur.fetchall()}
+    for code, title, level, fee, weeks, track, cert in extra_courses:
+        cols = ["code", "title"]
+        vals = [code, title]
+        if "level" in c_cols:
+            cols.append("level")
+            vals.append(level)
+        if "fee_jod" in c_cols:
+            cols.append("fee_jod")
+            vals.append(float(fee))
+        if "duration_weeks" in c_cols:
+            cols.append("duration_weeks")
+            vals.append(int(weeks))
+        if "track_name" in c_cols:
+            cols.append("track_name")
+            vals.append(track)
+        if "certificate_type" in c_cols:
+            cols.append("certificate_type")
+            vals.append(cert)
+        placeholders = ", ".join(["?"] * len(cols))
+        cur.execute(
+            f"INSERT OR IGNORE INTO courses ({', '.join(cols)}) VALUES ({placeholders})",
+            tuple(vals),
+        )
+
+    cur.execute("PRAGMA table_info(sections)")
+    s_cols = {row[1] for row in cur.fetchall()}
+    existing_sections = {row[0] for row in cur.execute("SELECT section_name FROM sections").fetchall()}
+
+    extra_sections = [
+        ("DB201", "شعبة قواعد البيانات المسائية A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر قواعد البيانات 1", 30, 24, "م. سامي الخطيب", "حضوري"),
+        ("DB201", "شعبة قواعد البيانات أونلاين B", "إثنين وأربعاء | 19:00 - 21:00", "قاعة أونلاين 1", 35, 29, "م. ريم العبدالله", "أونلاين"),
+        ("DB302", "شعبة إدارة قواعد البيانات A", "أحد وخميس | 18:00 - 20:00", "مختبر قواعد البيانات 2", 25, 20, "م. طارق المنصور", "حضوري"),
+        ("IT201", "شعبة أساسيات IT المسائية A", "سبت وثلاثاء | 16:00 - 18:00", "مختبر IT 1", 30, 25, "م. ليلى الحسن", "حضوري"),
+        ("IT205", "شعبة أنظمة التشغيل والخوادم A", "إثنين وأربعاء | 17:00 - 19:00", "مختبر IT 2", 28, 22, "م. حسام الكيلاني", "حضوري"),
+        ("NET202", "شعبة شبكات الحاسوب A", "أحد وثلاثاء | 16:00 - 18:00", "مختبر الشبكات", 30, 23, "م. خالد العمري", "حضوري"),
+        ("SEC301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 25, 19, "م. خالد العمري", "حضوري"),
+        ("WEB210", "شعبة تطوير الويب A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر البرمجة 3", 30, 26, "م. زيد النجار", "حضوري"),
+        ("DS230", "شعبة هياكل البيانات والخوارزميات A", "السبت | 11:00 - 14:00", "مختبر البرمجة 1", 28, 22, "م. ليلى الحسن", "مدمج"),
+    ]
+
+    for c_code, sec_name, d_time, room, tot, avail, instr, tmode in extra_sections:
+        if sec_name in existing_sections:
+            continue
+        cols = []
+        vals = []
+        data_map = {
+            "course_code": c_code,
+            "section_name": sec_name,
+            "days_time": d_time,
+            "room": room,
+            "total_seats": int(tot),
+            "available_seats": int(avail),
+            "instructor": instr,
+            "training_mode": tmode,
+        }
+        for k, v in data_map.items():
+            if k in s_cols:
+                cols.append(k)
+                vals.append(v)
+        if cols:
+            placeholders = ", ".join(["?"] * len(cols))
+            cur.execute(
+                f"INSERT OR IGNORE INTO sections ({', '.join(cols)}) VALUES ({placeholders})",
+                tuple(vals),
+            )
+            existing_sections.add(sec_name)
+
+    conn.commit()
+    conn.close()
 
 
 if __name__ == "__main__":
