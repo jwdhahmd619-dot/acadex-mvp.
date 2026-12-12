@@ -457,7 +457,7 @@ if not st.session_state.authenticated:
         if st.session_state.auth_mode == "login":
             with st.container(border=True):
                 with st.form("login_form"):
-                    username_input = st.text_input("اسم المستخدم أو البريد الإلكتروني", placeholder="admin أو student")
+                    username_input = st.text_input("اسم المستخدم أو البريد الإلكتروني", placeholder="أدخل اسم المستخدم أو البريد الإلكتروني")
                     password_input = st.text_input("كلمة المرور", type="password", placeholder="أدخل كلمة المرور")
                     login_btn = st.form_submit_button("تسجيل الدخول", use_container_width=True)
 
@@ -486,12 +486,6 @@ if not st.session_state.authenticated:
                 c_g, c_f = st.columns(2)
                 c_g.button("Google (قريباً)", disabled=True, use_container_width=True)
                 c_f.button("Facebook (قريباً)", disabled=True, use_container_width=True)
-
-            st.info(
-                "**حسابات التجربة:**\n"
-                "- **إدارة الأكاديمية (صلاحيات تعديل كاملة):** `admin` / `acadex-admin`\n"
-                "- **متدرب / طالب دورات (صفحات المتدرب فقط):** `student` / `1234`"
-            )
         else:
             with st.container(border=True):
                 st.subheader("🔑 استعادة كلمة المرور")
