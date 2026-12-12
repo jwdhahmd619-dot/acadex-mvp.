@@ -16,7 +16,7 @@ st.caption("نموذج أولي عامل (MVP) | مسابقة RoboCraft 2.0.0 �
 
 with st.sidebar:
     st.header("⚙️ لوحة التحكم والاختبار")
-    st.info("أكواد الطلبة الافتراضيين للتجربة:\n- `STU-101` (منتظم)\n- `STU-102` (متعثر دراسياً)\n- `STU-103` (منتظم)")
+    st.info("أكواد الطلبة الافتراضيين للتجربة:\n- `STU-101` (طالب جامعة)\n- `STU-102` (طالب غير جامعي)\n- `STU-103` (حالة مختلفة)")
     if st.button("🔄 إعادة ضبط قاعدة البيانات الافتراضية", use_container_width=True):
         init_db(reset=True)
         st.session_state.messages = []
