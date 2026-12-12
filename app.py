@@ -15,14 +15,46 @@ st.set_page_config(
     layout="wide",
 )
 
+# تنسيق واجهة وألوان محسّنة
 st.markdown(
     """
     <style>
-        .block-container {padding-top: 1.3rem; padding-bottom: 2rem;}
+        .stApp {
+            background: radial-gradient(circle at top right, #132238 0%, #0b111e 55%, #070b14 100%);
+            color: #eef2f7;
+        }
+        .block-container {
+            padding-top: 1.3rem;
+            padding-bottom: 2.2rem;
+        }
         div[data-testid="stMetric"] {
-            border: 1px solid rgba(128, 128, 128, 0.25);
-            padding: 12px 16px;
-            border-radius: 12px;
+            background: linear-gradient(145deg, rgba(24, 39, 63, 0.88), rgba(14, 24, 41, 0.92));
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            padding: 14px 16px;
+            border-radius: 14px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+        }
+        div[data-testid="stMetricValue"] {
+            color: #38bdf8;
+        }
+        .stButton > button, .stFormSubmitButton > button {
+            border-radius: 10px;
+            font-weight: 600;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            transition: all 0.2s ease;
+        }
+        .stButton > button:hover, .stFormSubmitButton > button:hover {
+            border-color: #38bdf8;
+            transform: translateY(-1px);
+        }
+        div[data-testid="stTabs"] button[data-baseweb="tab"] {
+            border-radius: 10px 10px 0 0;
+            padding: 8px 16px;
+            font-weight: 600;
+        }
+        div[data-testid="stTabs"] button[aria-selected="true"] {
+            color: #38bdf8 !important;
+            border-bottom: 2px solid #38bdf8 !important;
         }
     </style>
     """,
@@ -75,31 +107,48 @@ def _ensure_db_ready():
     conn.close()
 
 
-def _init_users_state():
-    admin_user = os.getenv("ACADEX_ADMIN_USER", "admin").strip()
-    admin_pass = os.getenv("ACADEX_ADMIN_PASSCODE", "acadex-admin").strip()
+def _approve_and_execute_safe(approval_id: int) -> dict:
+    """Backend آمن: يحدث حالة الطلب ويحاول التنفيذ مع إرجاع الحالة في حال الفشل."""
+    conn = sqlite3.connect(DB_PATH)
     try:
-        if "ADMIN_USERNAME" in st.secrets:
-            admin_user = str(st.secrets["ADMIN_USERNAME"]).strip()
-        if "ADMIN_PASSCODE" in st.secrets:
-            admin_pass = str(st.secrets["ADMIN_PASSCODE"]).strip()
+        cur = conn.cursor()
+        cur.execute("SELECT status FROM approvals WHERE approval_id = ?", (approval_id,))
+        row = cur.fetchone()
+        if not row:
+            return {"ok": False, "error": "طلب الموافقة غير موجود."}
+        prev_status = row[0]
+        cur.execute("UPDATE approvals SET status = 'APPROVED' WHERE approval_id = ?", (approval_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    res = execute_approved_action(approval_id)
+    if not res.get("ok"):
+        conn = sqlite3.connect(DB_PATH)
+        try:
+            conn.execute("UPDATE approvals SET status = ? WHERE approval_id = ?", (prev_status, approval_id))
+            conn.commit()
+        finally:
+            conn.close()
+    return res
+
+
+def _get_secret_val(key: str, default: str = "") -> str:
+    try:
+        if key in st.secrets:
+            return str(st.secrets[key]).strip()
     except Exception:
         pass
+    return os.getenv(key, default).strip()
 
+
+def _init_users_state():
+    admin_user = _get_secret_val("ADMIN_USERNAME", "admin")
+    admin_pass = _get_secret_val("ADMIN_PASSCODE", "acadex-admin")
     if "users_db" not in st.session_state:
         st.session_state.users_db = {
-            admin_user: {
-                "password": admin_pass,
-                "role": "admin",
-                "email": "admin@acadex.local",
-                "linked_providers": [],
-            },
-            "student": {
-                "password": "1234",
-                "role": "student",
-                "email": "student@acadex.local",
-                "linked_providers": [],
-            },
+            admin_user: {"password": admin_pass, "role": "admin", "email": "admin@acadex.local"},
+            "student": {"password": "1234", "role": "student", "email": "student@acadex.local"},
         }
 
 
@@ -111,21 +160,21 @@ def _send_reset_email(to_email: str, code: str) -> tuple[bool, str]:
         sender = smtp_cfg.get("sender")
         password = smtp_cfg.get("password")
         if not (host and sender and password):
-            return False, "لم يتم ضبط إعدادات SMTP في Secrets؛ تم عرض الكود للمعاينة والتجربة مباشرة."
+            return False, "لم يتم ضبط SMTP في Secrets؛ تم عرض كود التحقق للمعاينة."
 
         msg = EmailMessage()
         msg["Subject"] = "كود استعادة كلمة المرور - acadex"
         msg["From"] = sender
         msg["To"] = to_email
-        msg.set_content(f"رمز التحقق الخاص بك لإعادة تعيين كلمة المرور هو: {code}\nصالح لجلسة الاستعادة الحالية.")
+        msg.set_content(f"رمز التحقق الخاص بك لإعادة تعيين كلمة المرور هو: {code}")
 
         with smtplib.SMTP(host, port, timeout=10) as server:
             server.starttls()
             server.login(sender, password)
             server.send_message(msg)
-        return True, f"تم إرسال كود التحقق إلى البريد {to_email}."
+        return True, f"تم إرسال كود التحقق إلى {to_email}."
     except Exception:
-        return False, "تعذر الإرسال عبر SMTP حالياً؛ تم توليد الكود للمعاينة والتجربة مباشرة."
+        return False, "تعذر الإرسال عبر SMTP حالياً؛ تم عرض كود التحقق للمعاينة."
 
 
 _ensure_db_ready()
@@ -137,33 +186,34 @@ if "user_role" not in st.session_state:
     st.session_state.user_role = ""
 if "username" not in st.session_state:
     st.session_state.username = ""
+if "user_email" not in st.session_state:
+    st.session_state.user_email = ""
 if "auth_mode" not in st.session_state:
-    st.session_state.auth_mode = "login"  # login | forgot
+    st.session_state.auth_mode = "login"
 if "reset_code" not in st.session_state:
     st.session_state.reset_code = ""
 if "reset_target_user" not in st.session_state:
     st.session_state.reset_target_user = ""
 
-# إعدادات الأكاديمية وأسماء القوائم القابلة للتعديل من الأدمن
 if "academy_name" not in st.session_state:
     st.session_state.academy_name = "أكاديمية المنارة التقنية (acadex)"
 if "academy_policy" not in st.session_state:
     st.session_state.academy_policy = "التثبيت النهائي يتم بعد اعتماد الإدارة، والواجبات والاختبارات لا تُحل نيابة عن الطالب."
 if "menu_labels" not in st.session_state:
     st.session_state.menu_labels = {
-        "tab1": "💬 1. الاستقبال والتسجيل الذكي",
-        "tab2": "👥 2. ملفات الطلبة",
-        "tab3": "📚 3. الدورات والشُعب",
-        "tab4": "✅ 4. الموافقات والإيصالات",
-        "tab5": "🛠️ 5. إدارة القوائم والنظام (أدمن)",
+        "tab1": "💬 الاستقبال والتسجيل الذكي",
+        "tab3": "📚 الدورات والشُعب المتاحة",
+        "tab2": "👥 ملفات الطلبة (إدارة)",
+        "tab4": "✅ الموافقات والإيصالات (إدارة)",
+        "tab5": "🛠️ إعدادات القوائم والنظام (إدارة)",
     }
 
-# -------------------- شاشة تسجيل الدخول / ربط الحساب / نسيت الباسوورد --------------------
+# -------------------- شاشة تسجيل الدخول --------------------
 if not st.session_state.authenticated:
-    _, center_col, _ = st.columns([1, 1.5, 1])
+    _, center_col, _ = st.columns([1, 1.45, 1])
     with center_col:
-        st.title("🎓 acadex — بوابة الدخول")
-        st.caption("دخول بحساب نظام أو ربط حساب Google / Facebook")
+        st.title("🎓 acadex — تسجيل الدخول")
+        st.caption("منصة إدارة العمليات الأكاديمية الذكية")
 
         if st.session_state.auth_mode == "login":
             with st.container(border=True):
@@ -182,57 +232,31 @@ if not st.session_state.authenticated:
                     if matched_user and password_input.strip() == st.session_state.users_db[matched_user]["password"]:
                         st.session_state.authenticated = True
                         st.session_state.username = matched_user
+                        st.session_state.user_email = st.session_state.users_db[matched_user]["email"]
                         st.session_state.user_role = st.session_state.users_db[matched_user]["role"]
                         st.rerun()
                     else:
-                        st.error("بيانات الدخول غير صحيحة.")
+                        st.error("اسم المستخدم أو كلمة المرور غير صحيحة.")
 
                 if st.button("هل نسيت الباسوورد؟", use_container_width=True):
                     st.session_state.auth_mode = "forgot"
                     st.rerun()
 
             with st.container(border=True):
-                st.markdown("**ربط أو دخول سريع عبر Google أو Facebook**")
-                oauth_role = st.radio("نوع الحساب عند الربط/الدخول:", ["طالب (student)", "أدمن (admin)"], horizontal=True)
-                oauth_email = st.text_input("البريد الإلكتروني للحساب", placeholder="name@example.com", key="oauth_email")
+                st.caption("مزايا الدخول السريع عبر Google و Facebook ضمن الخطة المستقبلية للمنصة (غير مفعّلة في هذه النسخة).")
                 c_g, c_f = st.columns(2)
-                role_key = "admin" if "أدمن" in oauth_role else "student"
-                target_uname = "admin" if role_key == "admin" else "student"
-
-                if c_g.button("🔵 متابعة / ربط عبر Google", use_container_width=True):
-                    if not oauth_email.strip():
-                        st.warning("أدخل البريد الإلكتروني أولاً لربط الحساب.")
-                    else:
-                        st.session_state.users_db[target_uname]["email"] = oauth_email.strip()
-                        if "Google" not in st.session_state.users_db[target_uname]["linked_providers"]:
-                            st.session_state.users_db[target_uname]["linked_providers"].append("Google")
-                        st.session_state.authenticated = True
-                        st.session_state.username = target_uname
-                        st.session_state.user_role = role_key
-                        st.rerun()
-
-                if c_f.button("🔷 متابعة / ربط عبر Facebook", use_container_width=True):
-                    if not oauth_email.strip():
-                        st.warning("أدخل البريد الإلكتروني أولاً لربط الحساب.")
-                    else:
-                        st.session_state.users_db[target_uname]["email"] = oauth_email.strip()
-                        if "Facebook" not in st.session_state.users_db[target_uname]["linked_providers"]:
-                            st.session_state.users_db[target_uname]["linked_providers"].append("Facebook")
-                        st.session_state.authenticated = True
-                        st.session_state.username = target_uname
-                        st.session_state.user_role = role_key
-                        st.rerun()
+                c_g.button("Google (قريباً)", disabled=True, use_container_width=True)
+                c_f.button("Facebook (قريباً)", disabled=True, use_container_width=True)
 
             st.info(
                 "**حسابات التجربة:**\n"
-                "- **أدمن (صلاحيات تعديل كاملة):** `admin` / `acadex-admin`\n"
-                "- **طالب (عرض ومحادثة فقط):** `student` / `1234`"
+                "- **أدمن (تحكم وتعديل كامل):** `admin` / `acadex-admin`\n"
+                "- **طالب (صفحات الطالب فقط):** `student` / `1234`"
             )
         else:
-            # وضع "هل نسيت الباسوورد؟"
             with st.container(border=True):
                 st.subheader("🔑 استعادة كلمة المرور")
-                email_for_reset = st.text_input("أدخل البريد الإلكتروني المسجل أو المربوط بحسابك", placeholder="user@example.com")
+                email_for_reset = st.text_input("البريد الإلكتروني المرتبط بالحساب", placeholder="admin@acadex.local")
                 if st.button("إرسال كود التحقق إلى الإيميل", use_container_width=True):
                     found_u = None
                     for uname, udata in st.session_state.users_db.items():
@@ -240,7 +264,7 @@ if not st.session_state.authenticated:
                             found_u = uname
                             break
                     if not found_u:
-                        st.error("لم يتم العثور على حساب مرتبط بهذا البريد الإلكتروني.")
+                        st.error("لم يتم العثور على حساب مرتبط بهذا البريد.")
                     else:
                         code = f"{random.randint(100000, 999999)}"
                         st.session_state.reset_code = code
@@ -249,63 +273,44 @@ if not st.session_state.authenticated:
                         if sent:
                             st.success(info_msg)
                         else:
-                            st.info(f"{info_msg} | كود التجربة: **{code}**")
+                            st.info(f"{info_msg} | كود التحقق: **{code}**")
 
                 if st.session_state.reset_code:
-                    entered_code = st.text_input("أدخل كود التحقق المكون من 6 أرقام")
+                    entered_code = st.text_input("كود التحقق (6 أرقام)")
                     new_pass = st.text_input("كلمة المرور الجديدة", type="password")
-                    if st.button("تأكيد وتحديث كلمة المرور", use_container_width=True):
+                    if st.button("تحديث كلمة المرور", use_container_width=True):
                         if entered_code.strip() == st.session_state.reset_code and len(new_pass.strip()) >= 4:
                             st.session_state.users_db[st.session_state.reset_target_user]["password"] = new_pass.strip()
                             st.session_state.reset_code = ""
                             st.session_state.reset_target_user = ""
                             st.session_state.auth_mode = "login"
-                            st.success("تم تحديث كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.")
+                            st.success("تم تحديث كلمة المرور بنجاح.")
                             st.rerun()
                         else:
-                            st.error("الكود غير صحيح أو كلمة المرور قصيرة (4 أحرف على الأقل).")
+                            st.error("الكود غير صحيح أو كلمة المرور قصيرة.")
 
-                if st.button("⬅️ العودة إلى تسجيل الدخول", use_container_width=True):
+                if st.button("⬅️ العودة لتسجيل الدخول", use_container_width=True):
                     st.session_state.auth_mode = "login"
                     st.rerun()
     st.stop()
 
-# -------------------- الجلسة بعد تسجيل الدخول --------------------
+# -------------------- الجلسة بعد الدخول --------------------
 is_admin = st.session_state.user_role == "admin"
-current_user_info = st.session_state.users_db.get(st.session_state.username, {})
-linked_list = current_user_info.get("linked_providers", [])
 
 with st.sidebar:
     st.markdown(f"**المستخدم:** `{st.session_state.username}`")
-    st.markdown(f"**الدور:** {'أدمن (صلاحيات تعديل كاملة)' if is_admin else 'طالب (عرض ومحادثة فقط)'}")
-    st.caption(f"البريد: {current_user_info.get('email', '-')}")
-    st.caption(f"الحسابات المرتبطة: {', '.join(linked_list) if linked_list else 'لا يوجد ربط خارجي'}")
-
-    # ربط أو فك ربط Google / Facebook من داخل الحساب
-    with st.expander("🔗 إدارة ربط Google / Facebook"):
-        link_mail = st.text_input("بريد الربط", value=current_user_info.get("email", ""), key="sidebar_link_mail")
-        b1, b2 = st.columns(2)
-        if b1.button("ربط Google", use_container_width=True):
-            st.session_state.users_db[st.session_state.username]["email"] = link_mail.strip()
-            if "Google" not in st.session_state.users_db[st.session_state.username]["linked_providers"]:
-                st.session_state.users_db[st.session_state.username]["linked_providers"].append("Google")
-            st.rerun()
-        if b2.button("ربط Facebook", use_container_width=True):
-            st.session_state.users_db[st.session_state.username]["email"] = link_mail.strip()
-            if "Facebook" not in st.session_state.users_db[st.session_state.username]["linked_providers"]:
-                st.session_state.users_db[st.session_state.username]["linked_providers"].append("Facebook")
-            st.rerun()
-
+    st.markdown(f"**الصلاحية:** {'أدمن (صلاحيات كاملة)' if is_admin else 'طالب (عرض ومحادثة فقط)'}")
     if st.button("🚪 تسجيل الخروج", use_container_width=True):
         st.session_state.authenticated = False
         st.session_state.user_role = ""
         st.session_state.username = ""
+        st.session_state.user_email = ""
         st.rerun()
 
     st.divider()
-    st.header("📍 تفضيلات الطالب / العرض")
+    st.header("📍 المحافظة والتفضيلات")
     selected_gov = st.radio(
-        "المحافظة / الفرع:",
+        "اختر المحافظة / الفرع:",
         ["عمّان", "إربد", "الزرقاء", "العقبة", "الكرك", "أونلاين (عن بُعد)"],
         index=0,
     )
@@ -325,10 +330,15 @@ with st.sidebar:
             st.success("تمت إعادة ضبط قاعدة البيانات.")
             st.rerun()
 
-# قراءة البيانات من قاعدة البيانات
+    st.info(
+        "أكواد الطلبة للتجربة:\n"
+        "- `STU-101` (طالب جامعة)\n"
+        "- `STU-102` (طالب غير جامعي)\n"
+        "- `STU-103` (حالة مختلفة)"
+    )
+
 conn = sqlite3.connect(DB_PATH)
 students_df = pd.read_sql_query("SELECT * FROM students", conn)
-courses_df = pd.read_sql_query("SELECT * FROM courses", conn)
 sections_df = pd.read_sql_query(
     """
     SELECT s.section_id, s.course_code, c.title, c.level, c.fee_jod,
@@ -343,26 +353,41 @@ enrollments_df = pd.read_sql_query("SELECT * FROM enrollments ORDER BY enrollmen
 conn.close()
 
 st.title(f"🎓 {st.session_state.academy_name}")
-st.caption(f"الفرع: {selected_gov} ({study_mode}) | وضع الصلاحية: {'أدمن — تحكم وتعديل كامل' if is_admin else 'طالب — عرض ومحادثة فقط'}")
+st.caption(f"الفرع: {selected_gov} ({study_mode})")
 
-m1, m2, m3, m4 = st.columns(4)
-m1.metric("الطلبة", len(students_df))
-m2.metric("المقاعد المتاحة", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
-m3.metric("طلبات معلقة", int((approvals_df["status"] == "PENDING").sum()) if not approvals_df.empty else 0)
-m4.metric("التسجيلات المعتمدة", len(enrollments_df))
-
-# بناء التبويبات حسب الصلاحية (الطالب لا يرى تبويب إدارة القوائم والنظام)
-labels = st.session_state.menu_labels
 if is_admin:
-    tabs = st.tabs([labels["tab1"], labels["tab2"], labels["tab3"], labels["tab4"], labels["tab5"]])
-    tab1, tab2, tab3, tab4, tab5 = tabs
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("إجمالي الطلبة", len(students_df))
+    m2.metric("المقاعد المتاحة", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
+    m3.metric("طلبات بانتظار الاعتماد", int((approvals_df["status"] == "PENDING").sum()) if not approvals_df.empty else 0)
+    m4.metric("التسجيلات المعتمدة", len(enrollments_df))
 else:
-    tabs = st.tabs([labels["tab1"], labels["tab2"], labels["tab3"], labels["tab4"]])
-    tab1, tab2, tab3, tab4 = tabs
-    tab5 = None
+    s1, s2 = st.columns(2)
+    s1.metric("الدورات والشُعب المتاحة", len(sections_df))
+    s2.metric("المقاعد المتاحة للتسجيل", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
+
+labels = st.session_state.menu_labels
+
+# الطالب يرى صفحاته فقط؛ الأدمن يرى صفحات الطالب + صفحات الإدارة
+if is_admin:
+    tab_chat, tab_courses, tab_students, tab_approvals, tab_settings = st.tabs([
+        labels["tab1"],
+        labels["tab3"],
+        labels["tab2"],
+        labels["tab4"],
+        labels["tab5"],
+    ])
+else:
+    tab_chat, tab_courses = st.tabs([
+        labels["tab1"],
+        labels["tab3"],
+    ])
+    tab_students = None
+    tab_approvals = None
+    tab_settings = None
 
 # 1. الاستقبال والتسجيل الذكي
-with tab1:
+with tab_chat:
     st.subheader("مساعد الأكاديمية الذكي")
     if "messages" not in st.session_state:
         st.session_state.messages = [
@@ -376,7 +401,7 @@ with tab1:
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
-            if msg.get("logs"):
+            if is_admin and msg.get("logs"):
                 with st.expander("🔍 سجل الأدوات (Tool Calls)", expanded=False):
                     for log in msg["logs"]:
                         st.json(log)
@@ -412,60 +437,26 @@ with tab1:
                     logs = []
 
                 st.markdown(reply_text)
-                if logs:
+                if is_admin and logs:
                     with st.expander("🔍 سجل الأدوات (Tool Calls)", expanded=False):
                         for log in logs:
                             st.json(log)
 
         st.session_state.messages.append({"role": "assistant", "content": reply_text, "logs": logs})
 
-# 2. ملفات الطلبة (عرض فقط للطالب، وتعديل كامل للأدمن)
-with tab2:
-    st.subheader("ملفات الطلبة وحالاتهم")
-    st.dataframe(students_df, use_container_width=True, hide_index=True)
+# 2. الدورات والشُعب + رسم بياني للمقاعد
+with tab_courses:
+    st.subheader("الدورات والشُعب المتاحة")
+    if not sections_df.empty:
+        st.markdown("#### 📊 توزيع المقاعد المتاحة حسب الشُعب")
+        chart_df = sections_df.set_index("section_name")[["available_seats", "total_seats"]]
+        st.bar_chart(chart_df, height=240)
 
-    if is_admin and not students_df.empty:
-        st.divider()
-        st.markdown("### ✏️ تعديل بيانات طالب (صلاحية أدمن)")
-        selected_stu = st.selectbox("اختر الطالب", students_df["student_code"].tolist())
-        stu_row = students_df[students_df["student_code"] == selected_stu].iloc[0]
-
-        with st.form("edit_student_form"):
-            c1, c2, c3 = st.columns(3)
-            new_cat = c1.selectbox(
-                "الفئة",
-                ["طالب جامعة", "طالب غير جامعي", "حالة مختلفة"],
-                index=["طالب جامعة", "طالب غير جامعي", "حالة مختلفة"].index(stu_row["student_category"])
-                if stu_row.get("student_category") in ["طالب جامعة", "طالب غير جامعي", "حالة مختلفة"]
-                else 0,
-            )
-            new_major = c2.text_input("التخصص / المسار", value=str(stu_row.get("track_or_major", "")))
-            new_pay = c3.text_input("الحالة المالية / الالتزام", value=str(stu_row.get("payment_status", "")))
-            new_att = st.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
-
-            if st.form_submit_button("حفظ تعديلات الطالب"):
-                c = sqlite3.connect(DB_PATH)
-                c.execute(
-                    """
-                    UPDATE students
-                    SET student_category = ?, track_or_major = ?, payment_status = ?, attendance_rate = ?
-                    WHERE student_code = ?
-                    """,
-                    (new_cat, new_major, new_pay, new_att, selected_stu),
-                )
-                c.commit()
-                c.close()
-                st.success("تم تحديث بيانات الطالب.")
-                st.rerun()
-
-# 3. الدورات والشُعب (عرض للطالب، وإضافة وتعديل للأدمن)
-with tab3:
-    st.subheader("الدورات والشُعب والمواعيد")
     st.dataframe(sections_df, use_container_width=True, hide_index=True)
 
     if is_admin:
         st.divider()
-        st.markdown("### ➕ إضافة دورة وشعبة جديدة (صلاحية أدمن)")
+        st.markdown("### ➕ إضافة دورة وشعبة جديدة")
         with st.form("add_course_section_form"):
             c1, c2, c3 = st.columns(3)
             c_code = c1.text_input("رمز المساق (مثال: PY-202)")
@@ -481,93 +472,128 @@ with tab3:
             if st.form_submit_button("إضافة الدورة والشعبة"):
                 if c_code.strip() and c_title.strip():
                     c = sqlite3.connect(DB_PATH)
-                    c.execute(
-                        "INSERT OR REPLACE INTO courses (code, title, level, fee_jod) VALUES (?, ?, ?, ?)",
-                        (c_code.strip().upper(), c_title.strip(), "متوسط", float(c_fee)),
-                    )
-                    c.execute(
-                        """
-                        INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """,
-                        (c_code.strip().upper(), s_name.strip(), s_time.strip(), s_room.strip(), int(s_seats), int(s_seats)),
-                    )
-                    c.commit()
-                    c.close()
-                    st.success("تمت إضافة الدورة والشعبة.")
-                    st.rerun()
+                    try:
+                        c.execute(
+                            "INSERT OR REPLACE INTO courses (code, title, level, fee_jod) VALUES (?, ?, ?, ?)",
+                            (c_code.strip().upper(), c_title.strip(), "متوسط", float(c_fee)),
+                        )
+                        c.execute(
+                            """
+                            INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                            """,
+                            (c_code.strip().upper(), s_name.strip(), s_time.strip(), s_room.strip(), int(s_seats), int(s_seats)),
+                        )
+                        c.commit()
+                        st.success("تمت إضافة الدورة والشعبة.")
+                        st.rerun()
+                    finally:
+                        c.close()
                 else:
                     st.error("أدخل رمز المساق واسم الدورة.")
 
-# 4. الموافقات والإيصالات (عرض لحالة الطلبات؛ اعتماد/رفض للأدمن فقط)
-with tab4:
-    st.subheader("طلبات الموافقة والإيصالات")
-    if approvals_df.empty:
-        st.info("لا توجد طلبات حالياً.")
-    else:
-        for _, row in approvals_df.iterrows():
-            with st.container(border=True):
-                c1, c2 = st.columns([3, 1])
-                with c1:
-                    st.markdown(f"**طلب #{row['approval_id']}** | الطالب: `{row['student_code']}` | الحالة: **{row['status']}**")
-                    st.write(row["summary_ar"])
-                    st.caption(f"الرسوم: {row['proposed_fee_jod']} دينار | الشعبة: {row['section_id']}")
-                with c2:
-                    if is_admin and row["status"] == "PENDING":
-                        if st.button(f"✅ اعتماد #{row['approval_id']}", key=f"app_{row['approval_id']}", use_container_width=True):
-                            c = sqlite3.connect(DB_PATH)
-                            c.execute("UPDATE approvals SET status = 'APPROVED' WHERE approval_id = ?", (int(row["approval_id"]),))
-                            c.commit()
-                            c.close()
-                            exec_res = execute_approved_action(int(row["approval_id"]))
-                            if exec_res.get("ok"):
-                                st.success(f"تم الاعتماد وتوليد الإيصال: {exec_res['receipt_pdf']}")
-                                st.rerun()
-                            else:
-                                st.error(exec_res.get("error", "تعذر التنفيذ."))
-                        if st.button(f"❌ رفض #{row['approval_id']}", key=f"rej_{row['approval_id']}", use_container_width=True):
-                            c = sqlite3.connect(DB_PATH)
-                            c.execute("UPDATE approvals SET status = 'REJECTED' WHERE approval_id = ?", (int(row["approval_id"]),))
-                            c.commit()
-                            c.close()
-                            st.warning("تم رفض الطلب.")
-                            st.rerun()
-                    elif not is_admin:
-                        st.caption("الاعتماد متاح للأدمن فقط")
+# 3. صفحات الأدمن فقط
+if is_admin and tab_students is not None:
+    with tab_students:
+        st.subheader("ملفات الطلبة وحالاتهم")
+        st.dataframe(students_df, use_container_width=True, hide_index=True)
 
-    st.divider()
-    st.subheader("سجل التسجيلات والإيصالات (PDF)")
-    st.dataframe(enrollments_df, use_container_width=True, hide_index=True)
-    if not enrollments_df.empty:
-        for _, erow in enrollments_df.iterrows():
-            pdf_file = erow.get("receipt_path")
-            if pdf_file and os.path.exists(pdf_file):
-                with open(pdf_file, "rb") as f:
-                    st.download_button(
-                        label=f"📄 تحميل إيصال {erow['student_code']} (PDF)",
-                        data=f,
-                        file_name=os.path.basename(pdf_file),
-                        mime="application/pdf",
-                        key=f"dl_{erow['enrollment_id']}",
-                    )
+        if not students_df.empty:
+            st.divider()
+            st.markdown("### ✏️ تعديل بيانات طالب")
+            selected_stu = st.selectbox("اختر الطالب", students_df["student_code"].tolist())
+            stu_row = students_df[students_df["student_code"] == selected_stu].iloc[0]
 
-# 5. إدارة القوائم والسياسات (للأدمن فقط)
-if is_admin and tab5 is not None:
-    with tab5:
+            with st.form("edit_student_form"):
+                c1, c2, c3 = st.columns(3)
+                cats = ["طالب جامعة", "طالب غير جامعي", "حالة مختلفة"]
+                cur_cat = stu_row.get("student_category")
+                new_cat = c1.selectbox("الفئة", cats, index=cats.index(cur_cat) if cur_cat in cats else 0)
+                new_major = c2.text_input("التخصص / المسار", value=str(stu_row.get("track_or_major", "")))
+                new_pay = c3.text_input("الحالة المالية / الالتزام", value=str(stu_row.get("payment_status", "")))
+                new_att = st.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
+
+                if st.form_submit_button("حفظ تعديلات الطالب"):
+                    c = sqlite3.connect(DB_PATH)
+                    try:
+                        c.execute(
+                            """
+                            UPDATE students
+                            SET student_category = ?, track_or_major = ?, payment_status = ?, attendance_rate = ?
+                            WHERE student_code = ?
+                            """,
+                            (new_cat, new_major, new_pay, new_att, selected_stu),
+                        )
+                        c.commit()
+                        st.success("تم تحديث بيانات الطالب.")
+                        st.rerun()
+                    finally:
+                        c.close()
+
+if is_admin and tab_approvals is not None:
+    with tab_approvals:
+        st.subheader("طلبات الموافقة البشرية والإيصالات")
+        if approvals_df.empty:
+            st.info("لا توجد طلبات حالياً.")
+        else:
+            for _, row in approvals_df.iterrows():
+                with st.container(border=True):
+                    c1, c2 = st.columns([3, 1])
+                    with c1:
+                        st.markdown(f"**طلب #{row['approval_id']}** | الطالب: `{row['student_code']}` | الحالة: **{row['status']}**")
+                        st.write(row["summary_ar"])
+                        st.caption(f"الرسوم: {row['proposed_fee_jod']} دينار | الشعبة: {row['section_id']}")
+                    with c2:
+                        if row["status"] == "PENDING":
+                            if st.button(f"✅ اعتماد #{row['approval_id']}", key=f"app_{row['approval_id']}", use_container_width=True):
+                                exec_res = _approve_and_execute_safe(int(row["approval_id"]))
+                                if exec_res.get("ok"):
+                                    st.success(f"تم الاعتماد وتوليد الإيصال: {exec_res['receipt_pdf']}")
+                                    st.rerun()
+                                else:
+                                    st.error(exec_res.get("error", "تعذر التنفيذ."))
+                            if st.button(f"❌ رفض #{row['approval_id']}", key=f"rej_{row['approval_id']}", use_container_width=True):
+                                c = sqlite3.connect(DB_PATH)
+                                try:
+                                    c.execute("UPDATE approvals SET status = 'REJECTED' WHERE approval_id = ?", (int(row["approval_id"]),))
+                                    c.commit()
+                                    st.warning("تم رفض الطلب.")
+                                    st.rerun()
+                                finally:
+                                    c.close()
+
+        st.divider()
+        st.subheader("سجل التسجيلات والإيصالات (PDF)")
+        st.dataframe(enrollments_df, use_container_width=True, hide_index=True)
+        if not enrollments_df.empty:
+            for _, erow in enrollments_df.iterrows():
+                pdf_file = erow.get("receipt_path")
+                if pdf_file and os.path.exists(pdf_file):
+                    with open(pdf_file, "rb") as f:
+                        st.download_button(
+                            label=f"📄 تحميل إيصال {erow['student_code']} (PDF)",
+                            data=f,
+                            file_name=os.path.basename(pdf_file),
+                            mime="application/pdf",
+                            key=f"dl_{erow['enrollment_id']}",
+                        )
+
+if is_admin and tab_settings is not None:
+    with tab_settings:
         st.subheader("تعديل أسماء القوائم وسياسة الأكاديمية")
         with st.form("menu_settings_form"):
             st.session_state.academy_policy = st.text_area(
-                "سياسة الأكاديمية (تُمرر للوكيل الذكي)",
+                "سياسة الأكاديمية للوكيل الذكي",
                 value=st.session_state.academy_policy,
                 height=90,
             )
-            t1 = st.text_input("اسم القائمة الأولى", value=st.session_state.menu_labels["tab1"])
-            t2 = st.text_input("اسم القائمة الثانية", value=st.session_state.menu_labels["tab2"])
-            t3 = st.text_input("اسم القائمة الثالثة", value=st.session_state.menu_labels["tab3"])
-            t4 = st.text_input("اسم القائمة الرابعة", value=st.session_state.menu_labels["tab4"])
-            t5 = st.text_input("اسم القائمة الخامسة", value=st.session_state.menu_labels["tab5"])
+            t1 = st.text_input("اسم تبويب المحادثة", value=st.session_state.menu_labels["tab1"])
+            t3 = st.text_input("اسم تبويب الدورات", value=st.session_state.menu_labels["tab3"])
+            t2 = st.text_input("اسم تبويب ملفات الطلبة (إدارة)", value=st.session_state.menu_labels["tab2"])
+            t4 = st.text_input("اسم تبويب الموافقات (إدارة)", value=st.session_state.menu_labels["tab4"])
+            t5 = st.text_input("اسم تبويب الإعدادات (إدارة)", value=st.session_state.menu_labels["tab5"])
 
             if st.form_submit_button("حفظ إعدادات القوائم والسياسة"):
-                st.session_state.menu_labels = {"tab1": t1, "tab2": t2, "tab3": t3, "tab4": t4, "tab5": t5}
+                st.session_state.menu_labels = {"tab1": t1, "tab3": t3, "tab2": t2, "tab4": t4, "tab5": t5}
                 st.success("تم تحديث القوائم والسياسة.")
                 st.rerun()
