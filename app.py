@@ -12,7 +12,6 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق بصري نظيف ومرتب
 st.markdown(
     """
     <style>
@@ -26,12 +25,6 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-
-
-def _get_conn():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
 
 
 def _table_exists(table_name: str) -> bool:
@@ -50,7 +43,6 @@ def _ensure_db_ready():
     if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
         init_db(reset=True)
 
-    # إضافة أعمدة إضافية بأمان إذا لم تكن موجودة في جدول students
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
     if _table_exists("students"):
@@ -63,7 +55,6 @@ def _ensure_db_ready():
         if "payment_status" not in cols:
             cur.execute("ALTER TABLE students ADD COLUMN payment_status TEXT DEFAULT 'بانتظار التسوية'")
 
-        # تعبئة افتراضية مرتبة للأكواد الثلاثة إذا كانت موجودة
         defaults = [
             ("STU-101", "طالب جامعة", "بكالوريوس - مسار تقني", "منتظم"),
             ("STU-102", "طالب غير جامعي", "دورات مهارية وتأسيسية", "متابعة مالية"),
@@ -82,55 +73,116 @@ def _ensure_db_ready():
     conn.close()
 
 
-def _get_admin_pin() -> str:
+def _get_credentials():
+    admin_user = os.getenv("ACADEX_ADMIN_USER", "admin").strip()
+    admin_pass = os.getenv("ACADEX_ADMIN_PASSCODE", "acadex-admin").strip()
     try:
+        if "ADMIN_USERNAME" in st.secrets:
+            admin_user = str(st.secrets["ADMIN_USERNAME"]).strip()
         if "ADMIN_PASSCODE" in st.secrets:
-            return str(st.secrets["ADMIN_PASSCODE"]).strip()
+            admin_pass = str(st.secrets["ADMIN_PASSCODE"]).strip()
     except Exception:
         pass
-    return os.getenv("ACADEX_ADMIN_PASSCODE", "acadex-admin").strip()
+    return {
+        admin_user: {"password": admin_pass, "role": "admin", "display": "مدير الأكاديمية"},
+        "student": {"password": "1234", "role": "student", "display": "طالب / استقبال"},
+    }
 
 
 _ensure_db_ready()
 
-# إعدادات هوية الأكاديمية ووضع الخصوصية
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+if "user_role" not in st.session_state:
+    st.session_state.user_role = ""
+if "username" not in st.session_state:
+    st.session_state.username = ""
+
+# -------------------- شاشة تسجيل الدخول --------------------
+if not st.session_state.authenticated:
+    _, center_col, _ = st.columns([1, 1.4, 1])
+    with center_col:
+        st.title("🎓 تسجيل الدخول إلى acadex")
+        st.caption("نظام إدارة العمليات الأكاديمية الذكي")
+        with st.container(border=True):
+            with st.form("login_form"):
+                username_input = st.text_input("اسم المستخدم (Username)", placeholder="مثال: admin أو student")
+                password_input = st.text_input("كلمة المرور (Password)", type="password", placeholder="أدخل كلمة المرور")
+                submitted = st.form_submit_button("تسجيل الدخول", use_container_width=True)
+
+            if submitted:
+                users = _get_credentials()
+                u = username_input.strip()
+                if u in users and password_input.strip() == users[u]["password"]:
+                    st.session_state.authenticated = True
+                    st.session_state.username = u
+                    st.session_state.user_role = users[u]["role"]
+                    st.rerun()
+                else:
+                    st.error("اسم المستخدم أو كلمة المرور غير صحيحة.")
+
+        st.info(
+            "**حسابات التجربة:**\n"
+            "- **الإدارة:** اسم المستخدم `admin` | كلمة المرور `acadex-admin`\n"
+            "- **الطالب / الاستقبال:** اسم المستخدم `student` | كلمة المرور `1234`"
+        )
+    st.stop()
+
+# -------------------- إعدادات الأكاديمية والخيارات --------------------
 if "academy_name" not in st.session_state:
     st.session_state.academy_name = "أكاديمية المنارة التقنية (acadex)"
-if "academy_city" not in st.session_state:
-    st.session_state.academy_city = "عمان - الأردن"
 if "academy_policy" not in st.session_state:
     st.session_state.academy_policy = "التثبيت النهائي يتم بعد اعتماد الإدارة، والواجبات والاختبارات لا تُحل نيابة عن الطالب."
-if "admin_unlocked" not in st.session_state:
-    st.session_state.admin_unlocked = False
+
+is_admin = st.session_state.user_role == "admin"
 
 with st.sidebar:
-    st.header("🏫 هوية الأكاديمية والخصوصية")
-    st.session_state.academy_name = st.text_input("اسم الأكاديمية", value=st.session_state.academy_name)
-    st.session_state.academy_city = st.text_input("الفرع / المدينة", value=st.session_state.academy_city)
-    st.session_state.academy_policy = st.text_area(
-        "سياسة الأكاديمية للوكيل",
-        value=st.session_state.academy_policy,
-        height=85,
+    st.success(f"مرحباً، {st.session_state.username} ({'إدارة' if is_admin else 'طالب'})")
+    if st.button("🚪 تسجيل الخروج", use_container_width=True):
+        st.session_state.authenticated = False
+        st.session_state.user_role = ""
+        st.session_state.username = ""
+        st.rerun()
+
+    st.divider()
+    st.header("📍 خيارات المحافظة والتفضيلات")
+
+    # اختيار واحد (Radio) للمحافظة
+    selected_gov = st.radio(
+        "اختر المحافظة / الفرع:",
+        ["عمّان", "إربد", "الزرقاء", "العقبة", "الكرك", "أونلاين (عن بُعد)"],
+        index=0,
     )
 
-    st.divider()
-    st.subheader("🔐 صلاحيات لوحة الإدارة")
-    if not st.session_state.admin_unlocked:
-        pin_input = st.text_input("رمز دخول الإدارة", type="password", placeholder="أدخل رمز الإدارة")
-        if st.button("دخول لوحة الإدارة", use_container_width=True):
-            if pin_input.strip() == _get_admin_pin():
-                st.session_state.admin_unlocked = True
-                st.success("تم فتح صلاحيات الإدارة.")
-                st.rerun()
-            else:
-                st.error("رمز الدخول غير صحيح.")
-    else:
-        st.success("وضع الإدارة مفعّل")
-        if st.button("قفل لوحة الإدارة", use_container_width=True):
-            st.session_state.admin_unlocked = False
-            st.rerun()
+    # اختيار واحد (Radio) لنوع الحضور
+    study_mode = st.radio(
+        "نظام الدوام المفضل:",
+        ["مسائي", "صباحي", "نهاية الأسبوع"],
+        horizontal=True,
+    )
+
+    # خيارات متعددة (Checkbox)
+    st.write("**خيارات إضافية:**")
+    need_certificate = st.checkbox("أرغب بشهادة معتمدة بعد الدورة", value=True)
+    need_installment = st.checkbox("أرغب بتقسيط الرسوم على دفعتين", value=False)
+    has_laptop = st.checkbox("لدي جهاز لابتوب شخصي للتطبيق", value=True)
 
     st.divider()
+    if is_admin:
+        st.header("🏫 إعدادات الأكاديمية")
+        st.session_state.academy_name = st.text_input("اسم الأكاديمية", value=st.session_state.academy_name)
+        st.session_state.academy_policy = st.text_area(
+            "سياسة الأكاديمية للوكيل",
+            value=st.session_state.academy_policy,
+            height=80,
+        )
+        if st.button("🔄 إعادة ضبط قاعدة البيانات", use_container_width=True):
+            init_db(reset=True)
+            _ensure_db_ready()
+            st.session_state.messages = []
+            st.success("تمت إعادة ضبط قاعدة البيانات.")
+            st.rerun()
+
     st.info(
         "أكواد الطلبة للتجربة:\n"
         "- `STU-101` (طالب جامعة)\n"
@@ -138,16 +190,9 @@ with st.sidebar:
         "- `STU-103` (حالة مختلفة)"
     )
 
-    if st.button("🔄 إعادة ضبط قاعدة البيانات", use_container_width=True):
-        init_db(reset=True)
-        _ensure_db_ready()
-        st.session_state.messages = []
-        st.success("تمت إعادة ضبط قاعدة البيانات.")
-        st.rerun()
-
 # رأس الصفحة ومؤشرات سريعة
 st.title(f"🎓 {st.session_state.academy_name}")
-st.caption(f"نظام إدارة العمليات الأكاديمية الذكي | {st.session_state.academy_city} | وضع خصوصية: {'إدارة' if st.session_state.admin_unlocked else 'طالب / استقبال'}")
+st.caption(f"الفرع المختار: {selected_gov} ({study_mode}) | الصلاحية: {'مدير الأكاديمية' if is_admin else 'طالب / استقبال'}")
 
 conn = sqlite3.connect(DB_PATH)
 students_df = pd.read_sql_query("SELECT * FROM students", conn)
@@ -165,8 +210,8 @@ enrollments_df = pd.read_sql_query("SELECT * FROM enrollments ORDER BY enrollmen
 conn.close()
 
 m1, m2, m3, m4 = st.columns(4)
-m1.metric("الطلبة المسجلون في النظام", len(students_df))
-m2.metric("المقاعد المتاحة إجمالاً", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
+m1.metric("الطلبة المسجلون", len(students_df))
+m2.metric("المقاعد المتاحة", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
 m3.metric("طلبات بانتظار الاعتماد", int((approvals_df["status"] == "PENDING").sum()) if not approvals_df.empty else 0)
 m4.metric("التسجيلات المعتمدة", len(enrollments_df))
 
@@ -183,7 +228,7 @@ with tab1:
         st.session_state.messages = [
             {
                 "role": "assistant",
-                "content": f"أهلاً بك في **{st.session_state.academy_name}**! كيف بقدر أساعدك اليوم؟ احكيلي شو الدورة اللي بتدور عليها أو اكتب رقمك الطلابي (مثل `STU-101`).",
+                "content": f"أهلاً بك في **{st.session_state.academy_name}** (فرع {selected_gov})! كيف بقدر أساعدك اليوم؟ اكتب رقمك الطلابي (مثل `STU-101`) أو اسم الدورة اللي حابب تسجل فيها.",
                 "logs": [],
             }
         ]
@@ -196,17 +241,27 @@ with tab1:
                     for log in msg["logs"]:
                         st.json(log)
 
-    prompt = st.chat_input("اكتب رسالتك هنا... (مثال: شو الدورات المتاحة أو بدي أسجل أنا STU-101)")
+    prompt = st.chat_input("اكتب رسالتك هنا... (مثال: بدي أسجل دورة بايثون أنا STU-101)")
     if prompt:
         st.session_state.messages.append({"role": "user", "content": prompt, "logs": []})
         with st.chat_message("user"):
             st.markdown(prompt)
 
+        extra_prefs = []
+        if need_certificate:
+            extra_prefs.append("يرغب بشهادة معتمدة")
+        if need_installment:
+            extra_prefs.append("يرغب بتقسيط الرسوم")
+        if has_laptop:
+            extra_prefs.append("لديه جهاز لابتوب")
+        prefs_text = "، ".join(extra_prefs) if extra_prefs else "بدون خيارات إضافية"
+
         with st.chat_message("assistant"):
             with st.spinner("جاري التحقق والمعالجة..."):
                 history_clean = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]]
                 context_prefix = (
-                    f"[سياق الأكاديمية: {st.session_state.academy_name} - {st.session_state.academy_city}. "
+                    f"[سياق الأكاديمية: {st.session_state.academy_name} | المحافظة/الفرع: {selected_gov} | "
+                    f"الوقت المفضل: {study_mode} | تفضيلات الطالب: {prefs_text} | "
                     f"السياسة: {st.session_state.academy_policy}]\n"
                 )
                 try:
@@ -227,8 +282,8 @@ with tab1:
 
 with tab2:
     st.subheader("ملفات الطلبة وحالاتهم")
-    if not st.session_state.admin_unlocked:
-        st.warning("هذه القائمة مخصصة للإدارة. أدخل رمز دخول الإدارة من الشريط الجانبي لعرض تفاصيل ملفات الطلبة.")
+    if not is_admin:
+        st.warning("هذه القائمة مخصصة لحساب الإدارة فقط (`admin`).")
     else:
         col_f1, col_f2 = st.columns([2, 1])
         search_q = col_f1.text_input("بحث برقم الطالب أو الاسم أو التخصص", placeholder="مثال: STU-101 أو جامعة")
@@ -264,8 +319,8 @@ with tab3:
 
 with tab4:
     st.subheader("طلبات الموافقة البشرية والإيصالات")
-    if not st.session_state.admin_unlocked:
-        st.warning("اعتماد أو رفض طلبات التسجيل متاح فقط بعد تسجيل دخول الإدارة من الشريط الجانبي.")
+    if not is_admin:
+        st.warning("اعتماد أو رفض طلبات التسجيل متاح فقط لحساب الإدارة (`admin`).")
     else:
         if approvals_df.empty:
             st.info("لا توجد طلبات معلقة أو مسجلة حالياً.")
