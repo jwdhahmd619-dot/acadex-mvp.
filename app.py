@@ -104,132 +104,90 @@ def _table_exists(table_name: str) -> bool:
 
 
 def _ensure_academy_schema_and_data():
-    """تهيئة قاعدة البيانات وإضافة دورات وشُعب تدريبية إضافية في IT وقواعد البيانات."""
+    """إضافة دورات وشُعب جديدة (قواعد بيانات + IT + برمجة + شبكات) لتظهر مباشرة في الجدول والرسم."""
     if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
         init_db(reset=True)
 
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
 
-    # 1. أعمدة إضافية لملف المتدرب/الطالب في الأكاديمية
-    if _table_exists("students"):
-        cur.execute("PRAGMA table_info(students)")
-        s_cols = {r[1] for r in cur.fetchall()}
-        student_extra_cols = {
-            "student_category": "TEXT DEFAULT 'متدرب منتظم'",
-            "track_or_major": "TEXT DEFAULT 'تكنولوجيا المعلومات IT'",
-            "course_goal": "TEXT DEFAULT 'تطوير المهارات العملية وسوق العمل'",
-            "payment_status": "TEXT DEFAULT 'مدفوع / منتظم'",
-        }
-        for col_name, col_def in student_extra_cols.items():
-            if col_name not in s_cols:
-                cur.execute(f"ALTER TABLE students ADD COLUMN {col_name} {col_def}")
-
-        defaults = [
-            ("STU-101", "متدرب منتظم", "قواعد البيانات والبرمجة", "تأهيل عملي لسوق العمل", "منتظم"),
-            ("STU-102", "متدرب جديد", "تطوير الويب والواجهات", "بناء مشاريع عملية", "متابعة مالية"),
-            ("STU-103", "مسار مهني", "أمن المعلومات والشبكات", "الاستعداد للشهادات المهنية", "حالة خاصة"),
-        ]
-        for code, cat, track, goal, pay in defaults:
-            cur.execute(
-                """
-                UPDATE students
-                SET student_category = ?, track_or_major = ?, course_goal = ?, payment_status = ?
-                WHERE student_code = ?
-                """,
-                (cat, track, goal, pay, code),
-            )
-
-    # 2. أعمدة إضافية للدورات التدريبية (مدة الدورة، المسار، الشهادة)
+    # تأمين الأعمدة الإضافية في جدول الدورات
     if _table_exists("courses"):
         cur.execute("PRAGMA table_info(courses)")
         c_cols = {r[1] for r in cur.fetchall()}
-        course_extra_cols = {
+        for col_name, col_def in {
             "duration_weeks": "INTEGER DEFAULT 6",
             "track_name": "TEXT DEFAULT 'تكنولوجيا المعلومات IT'",
             "certificate_type": "TEXT DEFAULT 'شهادة إتمام معتمدة'",
-        }
-        for col_name, col_def in course_extra_cols.items():
+        }.items():
             if col_name not in c_cols:
                 cur.execute(f"ALTER TABLE courses ADD COLUMN {col_name} {col_def}")
 
-        cur.execute("UPDATE courses SET duration_weeks = 6, track_name = 'البرمجة وتطوير التطبيقات', certificate_type = 'شهادة إتمام معتمدة' WHERE code = 'CS101'")
-        cur.execute("UPDATE courses SET duration_weeks = 8, track_name = 'الذكاء الاصطناعي والبيانات', certificate_type = 'شهادة إتمام + مشروع تطبيقي' WHERE code = 'AI202'")
-        cur.execute("UPDATE courses SET duration_weeks = 4, track_name = 'المهارات المهنية والتواصل', certificate_type = 'شهادة حضور ومهارة' WHERE code = 'ENG105'")
+        cur.execute("PRAGMA table_info(courses)")
+        c_cols = {r[1] for r in cur.fetchall()}
 
-        academy_courses = [
-            ("DB-201", "دورة قواعد البيانات العملية و SQL", "متوسط", 70.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
-            ("DB-302", "دورة إدارة قواعد البيانات وتحسين الأداء", "متقدم", 85.0, 8, "قواعد البيانات والبيانات", "شهادة إتمام + تطبيق عملي"),
-            ("IT-202", "دورة هياكل البيانات والخوارزميات العملية", "متوسط", 75.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
-            ("IT-205", "دورة إدارة أنظمة التشغيل والخوادم", "متوسط", 75.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
-            ("NET-202", "دورة شبكات الحاسوب وبروتوكولات الاتصال", "مبتدئ - متوسط", 70.0, 5, "الشبكات والأمن السيبراني", "شهادة إتمام معتمدة"),
-            ("SEC-301", "دورة أساسيات أمن المعلومات والحماية", "متقدم", 90.0, 8, "الشبكات والأمن السيبراني", "شهادة إتمام + مختبر عملي"),
-            ("WEB-210", "دورة تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "البرمجة وتطوير التطبيقات", "شهادة إتمام + مشروع ويب"),
-            ("MOB-220", "دورة برمجة تطبيقات الهواتف الذكية", "متوسط", 80.0, 7, "البرمجة وتطوير التطبيقات", "شهادة إتمام + تطبيق جاهز"),
-            ("CLD-310", "دورة الحوسبة السحابية والنشر السحابي", "متقدم", 90.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
-            ("BI-240", "دورة تحليل البيانات وبناء لوحات المتابعة", "متوسط", 80.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
+        new_courses = [
+            ("DB201", "قواعد البيانات ونمذجة البيانات SQL", "متوسط", 70.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
+            ("DB302", "إدارة قواعد البيانات وتحسين الأداء", "متقدم", 85.0, 8, "قواعد البيانات والبيانات", "شهادة إتمام + تطبيق عملي"),
+            ("IT201", "أساسيات تكنولوجيا المعلومات (IT Fundamentals)", "مبتدئ", 65.0, 5, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+            ("IT205", "إدارة أنظمة التشغيل والخوادم", "متوسط", 80.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+            ("NET202", "شبكات الحاسوب وبروتوكولات الاتصال", "مبتدئ - متوسط", 75.0, 6, "الشبكات والأمن السيبراني", "شهادة إتمام معتمدة"),
+            ("SEC301", "أمن المعلومات والحماية السيبرانية", "متقدم", 90.0, 8, "الشبكات والأمن السيبراني", "شهادة إتمام + مختبر عملي"),
+            ("WEB210", "تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "البرمجة وتطوير التطبيقات", "شهادة إتمام + مشروع ويب"),
+            ("DS230", "تراكيب البيانات والخوارزميات", "متوسط", 75.0, 6, "البرمجة وتطوير التطبيقات", "شهادة إتمام معتمدة"),
         ]
 
-        cur.execute("PRAGMA table_info(courses)")
-        c_cols_updated = {r[1] for r in cur.fetchall()}
-        for code, title, level, fee, weeks, track, cert in academy_courses:
+        for code, title, level, fee, weeks, track, cert in new_courses:
             cur.execute("SELECT 1 FROM courses WHERE code = ?", (code,))
             if cur.fetchone() is None:
                 cols_ins = ["code", "title"]
                 vals_ins = [code, title]
-                if "level" in c_cols_updated:
+                if "level" in c_cols:
                     cols_ins.append("level")
                     vals_ins.append(level)
-                if "fee_jod" in c_cols_updated:
+                if "fee_jod" in c_cols:
                     cols_ins.append("fee_jod")
                     vals_ins.append(float(fee))
-                if "duration_weeks" in c_cols_updated:
+                if "duration_weeks" in c_cols:
                     cols_ins.append("duration_weeks")
                     vals_ins.append(int(weeks))
-                if "track_name" in c_cols_updated:
+                if "track_name" in c_cols:
                     cols_ins.append("track_name")
                     vals_ins.append(track)
-                if "certificate_type" in c_cols_updated:
+                if "certificate_type" in c_cols:
                     cols_ins.append("certificate_type")
                     vals_ins.append(cert)
                 ph = ", ".join(["?"] * len(cols_ins))
                 cur.execute(f"INSERT OR IGNORE INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
 
-    # 3. أعمدة إضافية للشُعب التدريبية (المدرب ونمط التدريب) + شُعب ومقاعد وفيرة
+    # تأمين الأعمدة الإضافية في جدول الشُعب
     if _table_exists("sections"):
         cur.execute("PRAGMA table_info(sections)")
         sec_cols = {r[1] for r in cur.fetchall()}
-        section_extra_cols = {
+        for col_name, col_def in {
             "instructor": "TEXT DEFAULT 'م. أحمد الجوده'",
-            "training_mode": "TEXT DEFAULT 'حضوري (في الأكاديمية)'",
-        }
-        for col_name, col_def in section_extra_cols.items():
+            "training_mode": "TEXT DEFAULT 'حضوري'",
+        }.items():
             if col_name not in sec_cols:
                 cur.execute(f"ALTER TABLE sections ADD COLUMN {col_name} {col_def}")
 
         cur.execute("PRAGMA table_info(sections)")
-        sec_cols_updated = {r[1] for r in cur.fetchall()}
+        sec_cols = {r[1] for r in cur.fetchall()}
         existing_sections = {r[0] for r in cur.execute("SELECT section_name FROM sections").fetchall()}
 
-        academy_sections = [
-            ("DB-201", "شعبة قواعد البيانات المسائية A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر قواعد البيانات 1", 35, 28, "م. سامي الخطيب", "حضوري"),
-            ("DB-201", "شعبة قواعد البيانات أونلاين B", "إثنين وأربعاء | 19:00 - 21:00", "قاعة تدريب أونلاين 1", 40, 34, "م. ريم العبدالله", "أونلاين"),
-            ("DB-201", "شعبة قواعد البيانات نهاية الأسبوع C", "السبت | 11:00 - 14:00", "مختبر قواعد البيانات 2", 30, 24, "م. سامي الخطيب", "مدمج"),
-            ("DB-302", "شعبة إدارة قواعد البيانات A", "أحد وخميس | 18:00 - 20:00", "مختبر قواعد البيانات 2", 28, 22, "م. طارق المنصور", "حضوري"),
-            ("IT-202", "شعبة الخوارزميات وهياكل البيانات A", "سبت وثلاثاء | 16:30 - 18:30", "مختبر IT 1", 32, 25, "م. ليلى الحسن", "حضوري"),
-            ("IT-202", "شعبة الخوارزميات أونلاين B", "أحد وثلاثاء | 20:00 - 22:00", "قاعة تدريب أونلاين 2", 35, 29, "م. ليلى الحسن", "أونلاين"),
-            ("IT-205", "شعبة أنظمة التشغيل والخوادم A", "إثنين وأربعاء | 17:00 - 19:00", "مختبر IT 2", 30, 24, "م. حسام الكيلاني", "حضوري"),
-            ("NET-202", "شعبة شبكات الحاسوب A", "أحد وثلاثاء | 16:00 - 18:00", "مختبر الشبكات", 30, 23, "م. خالد العمري", "حضوري"),
-            ("SEC-301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 28, 20, "م. خالد العمري", "حضوري"),
-            ("SEC-301", "شعبة أمن المعلومات مدمج B", "السبت | 14:00 - 17:00", "قاعة أونلاين + مختبر", 32, 26, "م. سارة حداد", "مدمج"),
-            ("WEB-210", "شعبة تطوير الويب A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر البرمجة 3", 35, 29, "م. زيد النجار", "حضوري"),
-            ("WEB-210", "شعبة تطوير الويب أونلاين B", "إثنين وأربعاء | 19:30 - 21:30", "قاعة تدريب أونلاين 1", 40, 33, "م. زيد النجار", "أونلاين"),
-            ("MOB-220", "شعبة تطبيقات الهواتف الذكية A", "السبت | 10:30 - 13:30", "مختبر الموبايل", 30, 25, "م. حمزة أبو عيشة", "حضوري"),
-            ("CLD-310", "شعبة الحوسبة السحابية A", "ثلاثاء وخميس | 18:30 - 20:30", "مختبر السحابة IT", 28, 21, "م. بلال الشامي", "مدمج"),
-            ("BI-240", "شعبة تحليل البيانات وبناء التقارير A", "إثنين وأربعاء | 16:30 - 18:30", "مختبر البيانات", 30, 24, "م. رانيا الدباس", "حضوري"),
+        new_sections = [
+            ("DB201", "شعبة قواعد البيانات المسائية A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر قواعد البيانات 1", 30, 24, "م. سامي الخطيب", "حضوري"),
+            ("DB201", "شعبة قواعد البيانات أونلاين B", "إثنين وأربعاء | 19:00 - 21:00", "قاعة أونلاين 1", 35, 29, "م. ريم العبدالله", "أونلاين"),
+            ("DB302", "شعبة إدارة قواعد البيانات A", "أحد وخميس | 18:00 - 20:00", "مختبر قواعد البيانات 2", 25, 20, "م. طارق المنصور", "حضوري"),
+            ("IT201", "شعبة أساسيات IT المسائية A", "سبت وثلاثاء | 16:00 - 18:00", "مختبر IT 1", 30, 25, "م. ليلى الحسن", "حضوري"),
+            ("IT205", "شعبة أنظمة التشغيل والخوادم A", "إثنين وأربعاء | 17:00 - 19:00", "مختبر IT 2", 28, 22, "م. حسام الكيلاني", "حضوري"),
+            ("NET202", "شعبة شبكات الحاسوب A", "أحد وثلاثاء | 16:00 - 18:00", "مختبر الشبكات", 30, 23, "م. خالد العمري", "حضوري"),
+            ("SEC301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 25, 19, "م. خالد العمري", "حضوري"),
+            ("WEB210", "شعبة تطوير الويب A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر البرمجة 3", 30, 26, "م. زيد النجار", "حضوري"),
+            ("DS230", "شعبة هياكل البيانات والخوارزميات A", "السبت | 11:00 - 14:00", "مختبر البرمجة 1", 28, 22, "م. ليلى الحسن", "مدمج"),
         ]
 
-        for c_code, sec_name, d_time, room, tot, avail, instr, tmode in academy_sections:
+        for c_code, sec_name, d_time, room, tot, avail, instr, tmode in new_sections:
             if sec_name in existing_sections:
                 continue
             try:
@@ -246,7 +204,7 @@ def _ensure_academy_schema_and_data():
                     "training_mode": tmode,
                 }
                 for k, v in mapping.items():
-                    if k in sec_cols_updated:
+                    if k in sec_cols:
                         cols_s.append(k)
                         vals_s.append(v)
                 ph_s = ", ".join(["?"] * len(cols_s))
@@ -260,7 +218,6 @@ def _ensure_academy_schema_and_data():
 
     conn.commit()
     conn.close()
-
 
 def _approve_and_execute_safe(approval_id: int) -> dict:
     conn = sqlite3.connect(DB_PATH)
