@@ -9,7 +9,7 @@ from seed_data import init_db, DB_PATH
 from agent import run_acadex_agent
 from tools import execute_approved_action
 
-CATALOG_VERSION = "v5_eight_courses_clean"
+CATALOG_VERSION = "v6_eight_courses_fixed"
 
 st.set_page_config(
     page_title="acadex | منصة الأكاديمية التدريبية للدورات",
@@ -96,13 +96,9 @@ st.markdown(
 )
 
 
-def _table_exists(table_name: str) -> bool:
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
+def _table_exists(cur, table_name: str) -> bool:
     cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table_name,))
-    exists = cur.fetchone() is not None
-    conn.close()
-    return exists
+    return cur.fetchone() is not None
 
 
 def _populate_eight_courses_and_sections(cur):
@@ -201,8 +197,13 @@ def _populate_eight_courses_and_sections(cur):
 
 
 def _ensure_academy_schema_and_data(force_sync: bool = False):
-    """تهيئة الجداول وضمان وجود المواد الثمانية وشُعبها."""
-    if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
+    """تهيئة الجداول وضمان وجود المواد الثمانية وشُعبها بدون أخطاء."""
+    conn = sqlite3.connect(DB_PATH)
+    cur = conn.cursor()
+    need_init = (not os.path.exists(DB_PATH)) or (not _table_exists(cur, "approvals")) or (not _table_exists(cur, "courses"))
+    conn.close()
+
+    if need_init:
         init_db(reset=True)
 
     conn = sqlite3.connect(DB_PATH)
@@ -213,8 +214,11 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
     row = cur.fetchone()
     db_ver = row[0] if row else ""
 
-    cur.execute("SELECT COUNT(*) FROM courses") if _table_exists("courses") else None
-    courses_count = cur.fetchone()[0] if _table_exists("courses") else 0
+    courses_count = 0
+    if _table_exists(cur, "courses"):
+        cur.execute("SELECT COUNT(*) FROM courses")
+        cnt_row = cur.fetchone()
+        courses_count = int(cnt_row[0]) if cnt_row else 0
 
     if (
         force_sync
@@ -222,7 +226,7 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
         or courses_count != 8
         or st.session_state.get("catalog_ver") != CATALOG_VERSION
     ):
-        if _table_exists("students"):
+        if _table_exists(cur, "students"):
             cur.execute("PRAGMA table_info(students)")
             s_cols = {r[1] for r in cur.fetchall()}
             for col_name, col_def in {
@@ -252,7 +256,7 @@ def _ensure_academy_schema_and_data(force_sync: bool = False):
                     (cat, track, goal, pay, code),
                 )
 
-        if _table_exists("courses") and _table_exists("sections"):
+        if _table_exists(cur, "courses") and _table_exists(cur, "sections"):
             _populate_eight_courses_and_sections(cur)
 
         cur.execute(
