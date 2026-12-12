@@ -15,20 +15,50 @@ st.set_page_config(
     layout="wide",
 )
 
-# تنسيق واجهة وألوان محسّنة
+# تنسيق واجهة وألوان محسّنة + خانة جانبية زجاجية (Glassmorphism)
 st.markdown(
     """
     <style>
         .stApp {
-            background: radial-gradient(circle at top right, #132238 0%, #0b111e 55%, #070b14 100%);
-            color: #eef2f7;
+            background: radial-gradient(circle at 85% 10%, #1b3358 0%, #0d1526 52%, #070b14 100%);
+            color: #f1f5f9;
         }
         .block-container {
             padding-top: 1.3rem;
             padding-bottom: 2.2rem;
         }
+        /* تصميم زجاجي للخانة الجانبية */
+        section[data-testid="stSidebar"] {
+            background: rgba(18, 30, 52, 0.58) !important;
+            backdrop-filter: blur(16px) saturate(150%);
+            -webkit-backdrop-filter: blur(16px) saturate(150%);
+            border-right: 1px solid rgba(125, 211, 252, 0.22);
+            box-shadow: 4px 0 28px rgba(0, 0, 0, 0.35);
+        }
+        section[data-testid="stSidebar"] > div:first-child {
+            background: transparent !important;
+        }
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] h2,
+        section[data-testid="stSidebar"] h3 {
+            color: #7dd3fc !important;
+        }
+        section[data-testid="stSidebar"] .stAlert {
+            background: rgba(14, 165, 233, 0.12);
+            border: 1px solid rgba(125, 211, 252, 0.28);
+            backdrop-filter: blur(8px);
+            border-radius: 12px;
+        }
+        section[data-testid="stSidebar"] input,
+        section[data-testid="stSidebar"] textarea {
+            background: rgba(10, 18, 34, 0.55) !important;
+            border: 1px solid rgba(148, 163, 184, 0.28) !important;
+            border-radius: 10px !important;
+            color: #f8fafc !important;
+        }
         div[data-testid="stMetric"] {
-            background: linear-gradient(145deg, rgba(24, 39, 63, 0.88), rgba(14, 24, 41, 0.92));
+            background: linear-gradient(145deg, rgba(24, 42, 70, 0.78), rgba(13, 23, 42, 0.85));
+            backdrop-filter: blur(10px);
             border: 1px solid rgba(56, 189, 248, 0.28);
             padding: 14px 16px;
             border-radius: 14px;
@@ -38,13 +68,16 @@ st.markdown(
             color: #38bdf8;
         }
         .stButton > button, .stFormSubmitButton > button {
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(59, 130, 246, 0.22));
+            color: #f8fafc;
             border-radius: 10px;
             font-weight: 600;
-            border: 1px solid rgba(56, 189, 248, 0.35);
+            border: 1px solid rgba(125, 211, 252, 0.38);
             transition: all 0.2s ease;
         }
         .stButton > button:hover, .stFormSubmitButton > button:hover {
-            border-color: #38bdf8;
+            border-color: #7dd3fc;
+            background: linear-gradient(135deg, rgba(14, 165, 233, 0.42), rgba(59, 130, 246, 0.36));
             transform: translateY(-1px);
         }
         div[data-testid="stTabs"] button[data-baseweb="tab"] {
@@ -71,6 +104,51 @@ def _table_exists(table_name: str) -> bool:
     return exists
 
 
+def _seed_it_and_db_courses(cur):
+    """إضافة مواد تقنية ومواد تخصص IT وقواعد بيانات مع شُعبها بأمان."""
+    extra_courses = [
+        ("DB-201", "قواعد البيانات ونمذجة البيانات (SQL)", "متوسط", 70.0),
+        ("IT-202", "هياكل البيانات والخوارزميات", "متوسط", 75.0),
+        ("SEC-203", "أساسيات أمن المعلومات والشبكات", "متوسط", 80.0),
+        ("WEB-204", "تطوير تطبيقات الويب والواجهات الحديثة", "مبتدئ - متوسط", 75.0),
+        ("CLD-301", "الحوسبة السحابية وإدارة الخوادم (IT)", "متقدم", 90.0),
+        ("AI-205", "مقدمة في الذكاء الاصطناعي وتحليل البيانات", "متوسط", 85.0),
+    ]
+    for code, title, level, fee in extra_courses:
+        cur.execute(
+            """
+            INSERT OR IGNORE INTO courses (code, title, level, fee_jod)
+            VALUES (?, ?, ?, ?)
+            """,
+            (code, title, level, fee),
+        )
+
+    extra_sections = [
+        ("DB-201", "شعبة قواعد البيانات A", "أحد وثلاثاء 5:30 مساءً", "مختبر قواعد البيانات 1", 25, 18),
+        ("DB-201", "شعبة قواعد البيانات B", "إثنين وأربعاء 7:00 مساءً", "قاعة افتراضية - أونلاين", 30, 22),
+        ("IT-202", "شعبة الخوارزميات A", "سبت وثلاثاء 4:00 عصراً", "مختبر الحاسوب 2", 24, 15),
+        ("SEC-203", "شعبة أمن الشبكات A", "أحد وخميس 6:30 مساءً", "مختبر الشبكات IT", 20, 12),
+        ("WEB-204", "شعبة تطوير الويب A", "إثنين وأربعاء 5:00 مساءً", "مختبر البرمجة 3", 25, 19),
+        ("CLD-301", "شعبة الحوسبة السحابية A", "سبت وأربعاء 7:30 مساءً", "مختبر السحابة IT", 18, 10),
+        ("AI-205", "شعبة الذكاء الاصطناعي A", "ثلاثاء وخميس 7:00 مساءً", "مختبر الذكاء الاصطناعي", 22, 14),
+    ]
+    for c_code, sec_name, days_time, room, tot, avail in extra_sections:
+        cur.execute(
+            """
+            SELECT 1 FROM sections WHERE course_code = ? AND section_name = ?
+            """,
+            (c_code, sec_name),
+        )
+        if cur.fetchone() is None:
+            cur.execute(
+                """
+                INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (c_code, sec_name, days_time, room, tot, avail),
+            )
+
+
 def _ensure_db_ready():
     if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
         init_db(reset=True)
@@ -83,14 +161,14 @@ def _ensure_db_ready():
         if "student_category" not in cols:
             cur.execute("ALTER TABLE students ADD COLUMN student_category TEXT DEFAULT 'طالب جامعة'")
         if "track_or_major" not in cols:
-            cur.execute("ALTER TABLE students ADD COLUMN track_or_major TEXT DEFAULT 'تطوير برمجيات'")
+            cur.execute("ALTER TABLE students ADD COLUMN track_or_major TEXT DEFAULT 'تكنولوجيا المعلومات IT'")
         if "payment_status" not in cols:
             cur.execute("ALTER TABLE students ADD COLUMN payment_status TEXT DEFAULT 'منتظم'")
 
         defaults = [
-            ("STU-101", "طالب جامعة", "بكالوريوس - مسار تقني", "منتظم"),
-            ("STU-102", "طالب غير جامعي", "دورات مهارية وتأسيسية", "متابعة مالية"),
-            ("STU-103", "حالة مختلفة", "تطوير مهني / مسار خاص", "حالة خاصة"),
+            ("STU-101", "طالب جامعة", "بكالوريوس - تكنولوجيا المعلومات (IT)", "منتظم"),
+            ("STU-102", "طالب غير جامعي", "مسار قواعد البيانات والبرمجة", "متابعة مالية"),
+            ("STU-103", "حالة مختلفة", "مسار أمن المعلومات والشبكات", "حالة خاصة"),
         ]
         for code, cat, major, pay in defaults:
             cur.execute(
@@ -103,6 +181,10 @@ def _ensure_db_ready():
                 """,
                 (cat, major, pay, code),
             )
+
+    if _table_exists("courses") and _table_exists("sections"):
+        _seed_it_and_db_courses(cur)
+
     conn.commit()
     conn.close()
 
@@ -309,291 +391,4 @@ with st.sidebar:
 
     st.divider()
     st.header("📍 المحافظة والتفضيلات")
-    selected_gov = st.radio(
-        "اختر المحافظة / الفرع:",
-        ["عمّان", "إربد", "الزرقاء", "العقبة", "الكرك", "أونلاين (عن بُعد)"],
-        index=0,
-    )
-    study_mode = st.radio("نظام الدوام:", ["مسائي", "صباحي", "نهاية الأسبوع"], horizontal=True)
-    need_certificate = st.checkbox("شهادة معتمدة", value=True)
-    need_installment = st.checkbox("تقسيط الرسوم", value=False)
-    has_laptop = st.checkbox("لدي جهاز لابتوب", value=True)
-
-    if is_admin:
-        st.divider()
-        st.header("⚙️ تحكم الأدمن السريع")
-        st.session_state.academy_name = st.text_input("اسم الأكاديمية", value=st.session_state.academy_name)
-        if st.button("🔄 إعادة ضبط قاعدة البيانات", use_container_width=True):
-            init_db(reset=True)
-            _ensure_db_ready()
-            st.session_state.messages = []
-            st.success("تمت إعادة ضبط قاعدة البيانات.")
-            st.rerun()
-
-    st.info(
-        "أكواد الطلبة للتجربة:\n"
-        "- `STU-101` (طالب جامعة)\n"
-        "- `STU-102` (طالب غير جامعي)\n"
-        "- `STU-103` (حالة مختلفة)"
-    )
-
-conn = sqlite3.connect(DB_PATH)
-students_df = pd.read_sql_query("SELECT * FROM students", conn)
-sections_df = pd.read_sql_query(
-    """
-    SELECT s.section_id, s.course_code, c.title, c.level, c.fee_jod,
-           s.section_name, s.days_time, s.room, s.total_seats, s.available_seats
-    FROM sections s
-    JOIN courses c ON s.course_code = c.code
-    """,
-    conn,
-)
-approvals_df = pd.read_sql_query("SELECT * FROM approvals ORDER BY approval_id DESC", conn)
-enrollments_df = pd.read_sql_query("SELECT * FROM enrollments ORDER BY enrollment_id DESC", conn)
-conn.close()
-
-st.title(f"🎓 {st.session_state.academy_name}")
-st.caption(f"الفرع: {selected_gov} ({study_mode})")
-
-if is_admin:
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("إجمالي الطلبة", len(students_df))
-    m2.metric("المقاعد المتاحة", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
-    m3.metric("طلبات بانتظار الاعتماد", int((approvals_df["status"] == "PENDING").sum()) if not approvals_df.empty else 0)
-    m4.metric("التسجيلات المعتمدة", len(enrollments_df))
-else:
-    s1, s2 = st.columns(2)
-    s1.metric("الدورات والشُعب المتاحة", len(sections_df))
-    s2.metric("المقاعد المتاحة للتسجيل", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
-
-labels = st.session_state.menu_labels
-
-# الطالب يرى صفحاته فقط؛ الأدمن يرى صفحات الطالب + صفحات الإدارة
-if is_admin:
-    tab_chat, tab_courses, tab_students, tab_approvals, tab_settings = st.tabs([
-        labels["tab1"],
-        labels["tab3"],
-        labels["tab2"],
-        labels["tab4"],
-        labels["tab5"],
-    ])
-else:
-    tab_chat, tab_courses = st.tabs([
-        labels["tab1"],
-        labels["tab3"],
-    ])
-    tab_students = None
-    tab_approvals = None
-    tab_settings = None
-
-# 1. الاستقبال والتسجيل الذكي
-with tab_chat:
-    st.subheader("مساعد الأكاديمية الذكي")
-    if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {
-                "role": "assistant",
-                "content": f"أهلاً بك في **{st.session_state.academy_name}** (فرع {selected_gov}). كيف بقدر أساعدك اليوم؟",
-                "logs": [],
-            }
-        ]
-
-    for msg in st.session_state.messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-            if is_admin and msg.get("logs"):
-                with st.expander("🔍 سجل الأدوات (Tool Calls)", expanded=False):
-                    for log in msg["logs"]:
-                        st.json(log)
-
-    prompt = st.chat_input("اكتب رسالتك هنا... (مثال: شو الدورات المتاحة أو بدي أسجل أنا STU-101)")
-    if prompt:
-        st.session_state.messages.append({"role": "user", "content": prompt, "logs": []})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-
-        extra_prefs = []
-        if need_certificate:
-            extra_prefs.append("شهادة معتمدة")
-        if need_installment:
-            extra_prefs.append("تقسيط الرسوم")
-        if has_laptop:
-            extra_prefs.append("لابتوب متوفر")
-        prefs_text = "، ".join(extra_prefs) if extra_prefs else "لا يوجد"
-
-        with st.chat_message("assistant"):
-            with st.spinner("جاري المعالجة..."):
-                history_clean = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]]
-                context_prefix = (
-                    f"[الأكاديمية: {st.session_state.academy_name} | المحافظة: {selected_gov} | "
-                    f"الدوام: {study_mode} | خيارات: {prefs_text} | السياسة: {st.session_state.academy_policy}]\n"
-                )
-                try:
-                    result = run_acadex_agent(context_prefix + prompt, history_clean)
-                    reply_text = result.get("reply", "")
-                    logs = result.get("tool_logs", [])
-                except Exception:
-                    reply_text = "تعذر إتمام الطلب حالياً. يرجى المحاولة مرة أخرى."
-                    logs = []
-
-                st.markdown(reply_text)
-                if is_admin and logs:
-                    with st.expander("🔍 سجل الأدوات (Tool Calls)", expanded=False):
-                        for log in logs:
-                            st.json(log)
-
-        st.session_state.messages.append({"role": "assistant", "content": reply_text, "logs": logs})
-
-# 2. الدورات والشُعب + رسم بياني للمقاعد
-with tab_courses:
-    st.subheader("الدورات والشُعب المتاحة")
-    if not sections_df.empty:
-        st.markdown("#### 📊 توزيع المقاعد المتاحة حسب الشُعب")
-        chart_df = sections_df.set_index("section_name")[["available_seats", "total_seats"]]
-        st.bar_chart(chart_df, height=240)
-
-    st.dataframe(sections_df, use_container_width=True, hide_index=True)
-
-    if is_admin:
-        st.divider()
-        st.markdown("### ➕ إضافة دورة وشعبة جديدة")
-        with st.form("add_course_section_form"):
-            c1, c2, c3 = st.columns(3)
-            c_code = c1.text_input("رمز المساق (مثال: PY-202)")
-            c_title = c2.text_input("اسم الدورة (مثال: بايثون متقدم)")
-            c_fee = c3.number_input("الرسوم (دينار)", min_value=0.0, value=75.0, step=5.0)
-
-            s1, s2, s3, s4 = st.columns(4)
-            s_name = s1.text_input("اسم الشعبة", value="شعبة A")
-            s_time = s2.text_input("الموعد", value="أحد وثلاثاء 6:00 مساءً")
-            s_room = s3.text_input("القاعة / المنصة", value="قاعة 2")
-            s_seats = s4.number_input("عدد المقاعد", min_value=1, value=20, step=1)
-
-            if st.form_submit_button("إضافة الدورة والشعبة"):
-                if c_code.strip() and c_title.strip():
-                    c = sqlite3.connect(DB_PATH)
-                    try:
-                        c.execute(
-                            "INSERT OR REPLACE INTO courses (code, title, level, fee_jod) VALUES (?, ?, ?, ?)",
-                            (c_code.strip().upper(), c_title.strip(), "متوسط", float(c_fee)),
-                        )
-                        c.execute(
-                            """
-                            INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats)
-                            VALUES (?, ?, ?, ?, ?, ?)
-                            """,
-                            (c_code.strip().upper(), s_name.strip(), s_time.strip(), s_room.strip(), int(s_seats), int(s_seats)),
-                        )
-                        c.commit()
-                        st.success("تمت إضافة الدورة والشعبة.")
-                        st.rerun()
-                    finally:
-                        c.close()
-                else:
-                    st.error("أدخل رمز المساق واسم الدورة.")
-
-# 3. صفحات الأدمن فقط
-if is_admin and tab_students is not None:
-    with tab_students:
-        st.subheader("ملفات الطلبة وحالاتهم")
-        st.dataframe(students_df, use_container_width=True, hide_index=True)
-
-        if not students_df.empty:
-            st.divider()
-            st.markdown("### ✏️ تعديل بيانات طالب")
-            selected_stu = st.selectbox("اختر الطالب", students_df["student_code"].tolist())
-            stu_row = students_df[students_df["student_code"] == selected_stu].iloc[0]
-
-            with st.form("edit_student_form"):
-                c1, c2, c3 = st.columns(3)
-                cats = ["طالب جامعة", "طالب غير جامعي", "حالة مختلفة"]
-                cur_cat = stu_row.get("student_category")
-                new_cat = c1.selectbox("الفئة", cats, index=cats.index(cur_cat) if cur_cat in cats else 0)
-                new_major = c2.text_input("التخصص / المسار", value=str(stu_row.get("track_or_major", "")))
-                new_pay = c3.text_input("الحالة المالية / الالتزام", value=str(stu_row.get("payment_status", "")))
-                new_att = st.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
-
-                if st.form_submit_button("حفظ تعديلات الطالب"):
-                    c = sqlite3.connect(DB_PATH)
-                    try:
-                        c.execute(
-                            """
-                            UPDATE students
-                            SET student_category = ?, track_or_major = ?, payment_status = ?, attendance_rate = ?
-                            WHERE student_code = ?
-                            """,
-                            (new_cat, new_major, new_pay, new_att, selected_stu),
-                        )
-                        c.commit()
-                        st.success("تم تحديث بيانات الطالب.")
-                        st.rerun()
-                    finally:
-                        c.close()
-
-if is_admin and tab_approvals is not None:
-    with tab_approvals:
-        st.subheader("طلبات الموافقة البشرية والإيصالات")
-        if approvals_df.empty:
-            st.info("لا توجد طلبات حالياً.")
-        else:
-            for _, row in approvals_df.iterrows():
-                with st.container(border=True):
-                    c1, c2 = st.columns([3, 1])
-                    with c1:
-                        st.markdown(f"**طلب #{row['approval_id']}** | الطالب: `{row['student_code']}` | الحالة: **{row['status']}**")
-                        st.write(row["summary_ar"])
-                        st.caption(f"الرسوم: {row['proposed_fee_jod']} دينار | الشعبة: {row['section_id']}")
-                    with c2:
-                        if row["status"] == "PENDING":
-                            if st.button(f"✅ اعتماد #{row['approval_id']}", key=f"app_{row['approval_id']}", use_container_width=True):
-                                exec_res = _approve_and_execute_safe(int(row["approval_id"]))
-                                if exec_res.get("ok"):
-                                    st.success(f"تم الاعتماد وتوليد الإيصال: {exec_res['receipt_pdf']}")
-                                    st.rerun()
-                                else:
-                                    st.error(exec_res.get("error", "تعذر التنفيذ."))
-                            if st.button(f"❌ رفض #{row['approval_id']}", key=f"rej_{row['approval_id']}", use_container_width=True):
-                                c = sqlite3.connect(DB_PATH)
-                                try:
-                                    c.execute("UPDATE approvals SET status = 'REJECTED' WHERE approval_id = ?", (int(row["approval_id"]),))
-                                    c.commit()
-                                    st.warning("تم رفض الطلب.")
-                                    st.rerun()
-                                finally:
-                                    c.close()
-
-        st.divider()
-        st.subheader("سجل التسجيلات والإيصالات (PDF)")
-        st.dataframe(enrollments_df, use_container_width=True, hide_index=True)
-        if not enrollments_df.empty:
-            for _, erow in enrollments_df.iterrows():
-                pdf_file = erow.get("receipt_path")
-                if pdf_file and os.path.exists(pdf_file):
-                    with open(pdf_file, "rb") as f:
-                        st.download_button(
-                            label=f"📄 تحميل إيصال {erow['student_code']} (PDF)",
-                            data=f,
-                            file_name=os.path.basename(pdf_file),
-                            mime="application/pdf",
-                            key=f"dl_{erow['enrollment_id']}",
-                        )
-
-if is_admin and tab_settings is not None:
-    with tab_settings:
-        st.subheader("تعديل أسماء القوائم وسياسة الأكاديمية")
-        with st.form("menu_settings_form"):
-            st.session_state.academy_policy = st.text_area(
-                "سياسة الأكاديمية للوكيل الذكي",
-                value=st.session_state.academy_policy,
-                height=90,
-            )
-            t1 = st.text_input("اسم تبويب المحادثة", value=st.session_state.menu_labels["tab1"])
-            t3 = st.text_input("اسم تبويب الدورات", value=st.session_state.menu_labels["tab3"])
-            t2 = st.text_input("اسم تبويب ملفات الطلبة (إدارة)", value=st.session_state.menu_labels["tab2"])
-            t4 = st.text_input("اسم تبويب الموافقات (إدارة)", value=st.session_state.menu_labels["tab4"])
-            t5 = st.text_input("اسم تبويب الإعدادات (إدارة)", value=st.session_state.menu_labels["tab5"])
-
-            if st.form_submit_button("حفظ إعدادات القوائم والسياسة"):
-                st.session_state.menu_labels = {"tab1": t1, "tab3": t3, "tab2": t2, "tab4": t4, "tab5": t5}
-                st.success("تم تحديث القوائم والسياسة.")
-                st.rerun()
+    selected_gov =
