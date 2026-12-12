@@ -10,7 +10,7 @@ from agent import run_acadex_agent
 from tools import execute_approved_action
 
 st.set_page_config(
-    page_title="acadex | منصة العمليات الأكاديمية",
+    page_title="acadex | منصة الأكاديمية التدريبية للدورات",
     page_icon="🎓",
     layout="wide",
 )
@@ -27,7 +27,6 @@ st.markdown(
             padding-top: 1.3rem;
             padding-bottom: 2.2rem;
         }
-        /* تصميم زجاجي للخانة الجانبية */
         section[data-testid="stSidebar"] {
             background: rgba(18, 30, 52, 0.58) !important;
             backdrop-filter: blur(16px) saturate(150%);
@@ -104,146 +103,166 @@ def _table_exists(table_name: str) -> bool:
     return exists
 
 
-def _seed_it_and_db_courses(cur):
-    """إضافة كورسات وشُعب ومقاعد إضافية في تخصص IT وقواعد البيانات بأمان."""
-    cur.execute("PRAGMA table_info(courses)")
-    course_cols_info = cur.fetchall()
-    course_cols = {r[1] for r in course_cols_info}
-
-    extra_courses = [
-        ("DB-201", "قواعد البيانات ونمذجة البيانات (SQL)", "متوسط", 70.0),
-        ("DB-302", "إدارة قواعد البيانات وتحسين الاستعلامات", "متقدم", 85.0),
-        ("IT-202", "هياكل البيانات والخوارزميات", "متوسط", 75.0),
-        ("IT-205", "معمارية الحاسوب وأنظمة التشغيل", "متوسط", 75.0),
-        ("SEC-203", "أساسيات أمن المعلومات والشبكات", "متوسط", 80.0),
-        ("WEB-204", "تطوير تطبيقات الويب والواجهات الحديثة", "مبتدئ - متوسط", 75.0),
-        ("SE-301", "هندسة البرمجيات وإدارة المشاريع التقنية", "متوسط", 80.0),
-        ("CLD-305", "الحوسبة السحابية وإدارة الخوادم (IT)", "متقدم", 90.0),
-        ("AI-210", "أساسيات الذكاء الاصطناعي وتحليل البيانات", "متوسط", 85.0),
-    ]
-
-    for code, title, level, fee in extra_courses:
-        cur.execute("SELECT 1 FROM courses WHERE code = ?", (code,))
-        if cur.fetchone() is None:
-            cols_to_insert = ["code", "title"]
-            vals_to_insert = [code, title]
-            if "level" in course_cols:
-                cols_to_insert.append("level")
-                vals_to_insert.append(level)
-            if "fee_jod" in course_cols:
-                cols_to_insert.append("fee_jod")
-                vals_to_insert.append(float(fee))
-            placeholders = ", ".join(["?"] * len(cols_to_insert))
-            cur.execute(
-                f"INSERT OR IGNORE INTO courses ({', '.join(cols_to_insert)}) VALUES ({placeholders})",
-                tuple(vals_to_insert),
-            )
-
-    cur.execute("PRAGMA table_info(sections)")
-    sec_cols = {r[1] for r in cur.fetchall()}
-    existing_names = {
-        r[0] for r in cur.execute("SELECT section_name FROM sections").fetchall()
-    }
-
-    extra_sections = [
-        # قواعد البيانات (شُعب متعددة ومقاعد كبيرة)
-        ("DB-201", "DB-201 شعبة قواعد البيانات A (مسائي)", "أحد وثلاثاء 5:30 مساءً", "مختبر DB 1", 35, 30),
-        ("DB-201", "DB-201 شعبة قواعد البيانات B (أونلاين)", "إثنين وأربعاء 7:00 مساءً", "قاعة افتراضية 1", 40, 35),
-        ("DB-201", "DB-201 شعبة قواعد البيانات C (نهاية الأسبوع)", "السبت 12:00 ظهراً", "مختبر DB 2", 30, 25),
-        ("DB-302", "DB-302 شعبة إدارة قواعد البيانات A", "أحد وخميس 6:30 مساءً", "مختبر DB 1", 30, 24),
-        ("DB-302", "DB-302 شعبة إدارة قواعد البيانات B", "ثلاثاء وأربعاء 5:00 مساءً", "قاعة افتراضية 2", 30, 26),
-
-        # مواد تخصص IT والبرمجة والشبكات
-        ("IT-202", "IT-202 شعبة الخوارزميات A", "سبت وثلاثاء 4:00 عصراً", "مختبر IT 1", 35, 28),
-        ("IT-202", "IT-202 شعبة الخوارزميات B", "أحد وثلاثاء 7:30 مساءً", "مختبر IT 2", 30, 25),
-        ("IT-205", "IT-205 شعبة أنظمة التشغيل A", "إثنين وأربعاء 4:30 عصراً", "مختبر IT 1", 32, 27),
-        ("IT-205", "IT-205 شعبة أنظمة التشغيل B", "السبت 2:30 ظهراً", "قاعة افتراضية 1", 35, 30),
-        ("SEC-203", "SEC-203 شعبة أمن الشبكات A", "أحد وخميس 6:00 مساءً", "مختبر الشبكات IT", 30, 22),
-        ("SEC-203", "SEC-203 شعبة أمن الشبكات B", "إثنين وأربعاء 6:30 مساءً", "مختبر الشبكات IT", 30, 24),
-        ("WEB-204", "WEB-204 شعبة تطوير الويب A", "أحد وثلاثاء 4:30 عصراً", "مختبر البرمجة 3", 35, 29),
-        ("WEB-204", "WEB-204 شعبة تطوير الويب B", "ثلاثاء وخميس 7:00 مساءً", "قاعة افتراضية 2", 35, 31),
-        ("SE-301", "SE-301 شعبة هندسة البرمجيات A", "إثنين وأربعاء 5:30 مساءً", "مختبر IT 2", 30, 25),
-        ("CLD-305", "CLD-305 شعبة الحوسبة السحابية A", "سبت وأربعاء 7:30 مساءً", "مختبر السحابة IT", 28, 20),
-        ("AI-210", "AI-210 شعبة الذكاء الاصطناعي A", "ثلاثاء وخميس 6:30 مساءً", "مختبر الذكاء الاصطناعي", 32, 26),
-    ]
-
-    for c_code, sec_name, days_time, room, tot, avail in extra_sections:
-        if sec_name in existing_names:
-            continue
-        try:
-            cols_s = []
-            vals_s = []
-            if "course_code" in sec_cols:
-                cols_s.append("course_code")
-                vals_s.append(c_code)
-            if "section_name" in sec_cols:
-                cols_s.append("section_name")
-                vals_s.append(sec_name)
-            if "days_time" in sec_cols:
-                cols_s.append("days_time")
-                vals_s.append(days_time)
-            if "room" in sec_cols:
-                cols_s.append("room")
-                vals_s.append(room)
-            if "total_seats" in sec_cols:
-                cols_s.append("total_seats")
-                vals_s.append(int(tot))
-            if "available_seats" in sec_cols:
-                cols_s.append("available_seats")
-                vals_s.append(int(avail))
-
-            if cols_s:
-                placeholders_s = ", ".join(["?"] * len(cols_s))
-                cur.execute(
-                    f"INSERT OR IGNORE INTO sections ({', '.join(cols_s)}) VALUES ({placeholders_s})",
-                    tuple(vals_s),
-                )
-                existing_names.add(sec_name)
-        except sqlite3.IntegrityError:
-            continue
-
-def _ensure_db_ready():
+def _ensure_academy_schema_and_data():
+    """تهيئة قاعدة البيانات وإضافة دورات وشُعب تدريبية إضافية في IT وقواعد البيانات."""
     if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
         init_db(reset=True)
 
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()
+
+    # 1. أعمدة إضافية لملف المتدرب/الطالب في الأكاديمية
     if _table_exists("students"):
         cur.execute("PRAGMA table_info(students)")
-        cols = {r[1] for r in cur.fetchall()}
-        if "student_category" not in cols:
-            cur.execute("ALTER TABLE students ADD COLUMN student_category TEXT DEFAULT 'طالب جامعة'")
-        if "track_or_major" not in cols:
-            cur.execute("ALTER TABLE students ADD COLUMN track_or_major TEXT DEFAULT 'تكنولوجيا المعلومات IT'")
-        if "payment_status" not in cols:
-            cur.execute("ALTER TABLE students ADD COLUMN payment_status TEXT DEFAULT 'منتظم'")
+        s_cols = {r[1] for r in cur.fetchall()}
+        student_extra_cols = {
+            "student_category": "TEXT DEFAULT 'متدرب منتظم'",
+            "track_or_major": "TEXT DEFAULT 'تكنولوجيا المعلومات IT'",
+            "course_goal": "TEXT DEFAULT 'تطوير المهارات العملية وسوق العمل'",
+            "payment_status": "TEXT DEFAULT 'مدفوع / منتظم'",
+        }
+        for col_name, col_def in student_extra_cols.items():
+            if col_name not in s_cols:
+                cur.execute(f"ALTER TABLE students ADD COLUMN {col_name} {col_def}")
 
         defaults = [
-            ("STU-101", "طالب جامعة", "بكالوريوس - تكنولوجيا المعلومات (IT)", "منتظم"),
-            ("STU-102", "طالب غير جامعي", "مسار قواعد البيانات والبرمجة", "متابعة مالية"),
-            ("STU-103", "حالة مختلفة", "مسار أمن المعلومات والشبكات", "حالة خاصة"),
+            ("STU-101", "متدرب منتظم", "قواعد البيانات والبرمجة", "تأهيل عملي لسوق العمل", "منتظم"),
+            ("STU-102", "متدرب جديد", "تطوير الويب والواجهات", "بناء مشاريع عملية", "متابعة مالية"),
+            ("STU-103", "مسار مهني", "أمن المعلومات والشبكات", "الاستعداد للشهادات المهنية", "حالة خاصة"),
         ]
-        for code, cat, major, pay in defaults:
+        for code, cat, track, goal, pay in defaults:
             cur.execute(
                 """
                 UPDATE students
-                SET student_category = COALESCE(NULLIF(student_category, ''), ?),
-                    track_or_major = COALESCE(NULLIF(track_or_major, ''), ?),
-                    payment_status = COALESCE(NULLIF(payment_status, ''), ?)
+                SET student_category = ?, track_or_major = ?, course_goal = ?, payment_status = ?
                 WHERE student_code = ?
                 """,
-                (cat, major, pay, code),
+                (cat, track, goal, pay, code),
             )
 
-    if _table_exists("courses") and _table_exists("sections"):
-        _seed_it_and_db_courses(cur)
+    # 2. أعمدة إضافية للدورات التدريبية (مدة الدورة، المسار، الشهادة)
+    if _table_exists("courses"):
+        cur.execute("PRAGMA table_info(courses)")
+        c_cols = {r[1] for r in cur.fetchall()}
+        course_extra_cols = {
+            "duration_weeks": "INTEGER DEFAULT 6",
+            "track_name": "TEXT DEFAULT 'تكنولوجيا المعلومات IT'",
+            "certificate_type": "TEXT DEFAULT 'شهادة إتمام معتمدة'",
+        }
+        for col_name, col_def in course_extra_cols.items():
+            if col_name not in c_cols:
+                cur.execute(f"ALTER TABLE courses ADD COLUMN {col_name} {col_def}")
+
+        cur.execute("UPDATE courses SET duration_weeks = 6, track_name = 'البرمجة وتطوير التطبيقات', certificate_type = 'شهادة إتمام معتمدة' WHERE code = 'CS101'")
+        cur.execute("UPDATE courses SET duration_weeks = 8, track_name = 'الذكاء الاصطناعي والبيانات', certificate_type = 'شهادة إتمام + مشروع تطبيقي' WHERE code = 'AI202'")
+        cur.execute("UPDATE courses SET duration_weeks = 4, track_name = 'المهارات المهنية والتواصل', certificate_type = 'شهادة حضور ومهارة' WHERE code = 'ENG105'")
+
+        academy_courses = [
+            ("DB-201", "دورة قواعد البيانات العملية و SQL", "متوسط", 70.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
+            ("DB-302", "دورة إدارة قواعد البيانات وتحسين الأداء", "متقدم", 85.0, 8, "قواعد البيانات والبيانات", "شهادة إتمام + تطبيق عملي"),
+            ("IT-202", "دورة هياكل البيانات والخوارزميات العملية", "متوسط", 75.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+            ("IT-205", "دورة إدارة أنظمة التشغيل والخوادم", "متوسط", 75.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+            ("NET-202", "دورة شبكات الحاسوب وبروتوكولات الاتصال", "مبتدئ - متوسط", 70.0, 5, "الشبكات والأمن السيبراني", "شهادة إتمام معتمدة"),
+            ("SEC-301", "دورة أساسيات أمن المعلومات والحماية", "متقدم", 90.0, 8, "الشبكات والأمن السيبراني", "شهادة إتمام + مختبر عملي"),
+            ("WEB-210", "دورة تطوير مواقع وتطبيقات الويب", "مبتدئ - متوسط", 75.0, 7, "البرمجة وتطوير التطبيقات", "شهادة إتمام + مشروع ويب"),
+            ("MOB-220", "دورة برمجة تطبيقات الهواتف الذكية", "متوسط", 80.0, 7, "البرمجة وتطوير التطبيقات", "شهادة إتمام + تطبيق جاهز"),
+            ("CLD-310", "دورة الحوسبة السحابية والنشر السحابي", "متقدم", 90.0, 6, "تكنولوجيا المعلومات IT", "شهادة إتمام معتمدة"),
+            ("BI-240", "دورة تحليل البيانات وبناء لوحات المتابعة", "متوسط", 80.0, 6, "قواعد البيانات والبيانات", "شهادة إتمام معتمدة"),
+        ]
+
+        cur.execute("PRAGMA table_info(courses)")
+        c_cols_updated = {r[1] for r in cur.fetchall()}
+        for code, title, level, fee, weeks, track, cert in academy_courses:
+            cur.execute("SELECT 1 FROM courses WHERE code = ?", (code,))
+            if cur.fetchone() is None:
+                cols_ins = ["code", "title"]
+                vals_ins = [code, title]
+                if "level" in c_cols_updated:
+                    cols_ins.append("level")
+                    vals_ins.append(level)
+                if "fee_jod" in c_cols_updated:
+                    cols_ins.append("fee_jod")
+                    vals_ins.append(float(fee))
+                if "duration_weeks" in c_cols_updated:
+                    cols_ins.append("duration_weeks")
+                    vals_ins.append(int(weeks))
+                if "track_name" in c_cols_updated:
+                    cols_ins.append("track_name")
+                    vals_ins.append(track)
+                if "certificate_type" in c_cols_updated:
+                    cols_ins.append("certificate_type")
+                    vals_ins.append(cert)
+                ph = ", ".join(["?"] * len(cols_ins))
+                cur.execute(f"INSERT OR IGNORE INTO courses ({', '.join(cols_ins)}) VALUES ({ph})", tuple(vals_ins))
+
+    # 3. أعمدة إضافية للشُعب التدريبية (المدرب ونمط التدريب) + شُعب ومقاعد وفيرة
+    if _table_exists("sections"):
+        cur.execute("PRAGMA table_info(sections)")
+        sec_cols = {r[1] for r in cur.fetchall()}
+        section_extra_cols = {
+            "instructor": "TEXT DEFAULT 'م. أحمد الجوده'",
+            "training_mode": "TEXT DEFAULT 'حضوري (في الأكاديمية)'",
+        }
+        for col_name, col_def in section_extra_cols.items():
+            if col_name not in sec_cols:
+                cur.execute(f"ALTER TABLE sections ADD COLUMN {col_name} {col_def}")
+
+        cur.execute("PRAGMA table_info(sections)")
+        sec_cols_updated = {r[1] for r in cur.fetchall()}
+        existing_sections = {r[0] for r in cur.execute("SELECT section_name FROM sections").fetchall()}
+
+        academy_sections = [
+            ("DB-201", "شعبة قواعد البيانات المسائية A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر قواعد البيانات 1", 35, 28, "م. سامي الخطيب", "حضوري"),
+            ("DB-201", "شعبة قواعد البيانات أونلاين B", "إثنين وأربعاء | 19:00 - 21:00", "قاعة تدريب أونلاين 1", 40, 34, "م. ريم العبدالله", "أونلاين"),
+            ("DB-201", "شعبة قواعد البيانات نهاية الأسبوع C", "السبت | 11:00 - 14:00", "مختبر قواعد البيانات 2", 30, 24, "م. سامي الخطيب", "مدمج"),
+            ("DB-302", "شعبة إدارة قواعد البيانات A", "أحد وخميس | 18:00 - 20:00", "مختبر قواعد البيانات 2", 28, 22, "م. طارق المنصور", "حضوري"),
+            ("IT-202", "شعبة الخوارزميات وهياكل البيانات A", "سبت وثلاثاء | 16:30 - 18:30", "مختبر IT 1", 32, 25, "م. ليلى الحسن", "حضوري"),
+            ("IT-202", "شعبة الخوارزميات أونلاين B", "أحد وثلاثاء | 20:00 - 22:00", "قاعة تدريب أونلاين 2", 35, 29, "م. ليلى الحسن", "أونلاين"),
+            ("IT-205", "شعبة أنظمة التشغيل والخوادم A", "إثنين وأربعاء | 17:00 - 19:00", "مختبر IT 2", 30, 24, "م. حسام الكيلاني", "حضوري"),
+            ("NET-202", "شعبة شبكات الحاسوب A", "أحد وثلاثاء | 16:00 - 18:00", "مختبر الشبكات", 30, 23, "م. خالد العمري", "حضوري"),
+            ("SEC-301", "شعبة أمن المعلومات والحماية A", "إثنين وأربعاء | 18:00 - 20:00", "مختبر الأمن السيبراني", 28, 20, "م. خالد العمري", "حضوري"),
+            ("SEC-301", "شعبة أمن المعلومات مدمج B", "السبت | 14:00 - 17:00", "قاعة أونلاين + مختبر", 32, 26, "م. سارة حداد", "مدمج"),
+            ("WEB-210", "شعبة تطوير الويب A", "أحد وثلاثاء | 17:30 - 19:30", "مختبر البرمجة 3", 35, 29, "م. زيد النجار", "حضوري"),
+            ("WEB-210", "شعبة تطوير الويب أونلاين B", "إثنين وأربعاء | 19:30 - 21:30", "قاعة تدريب أونلاين 1", 40, 33, "م. زيد النجار", "أونلاين"),
+            ("MOB-220", "شعبة تطبيقات الهواتف الذكية A", "السبت | 10:30 - 13:30", "مختبر الموبايل", 30, 25, "م. حمزة أبو عيشة", "حضوري"),
+            ("CLD-310", "شعبة الحوسبة السحابية A", "ثلاثاء وخميس | 18:30 - 20:30", "مختبر السحابة IT", 28, 21, "م. بلال الشامي", "مدمج"),
+            ("BI-240", "شعبة تحليل البيانات وبناء التقارير A", "إثنين وأربعاء | 16:30 - 18:30", "مختبر البيانات", 30, 24, "م. رانيا الدباس", "حضوري"),
+        ]
+
+        for c_code, sec_name, d_time, room, tot, avail, instr, tmode in academy_sections:
+            if sec_name in existing_sections:
+                continue
+            try:
+                cols_s = []
+                vals_s = []
+                mapping = {
+                    "course_code": c_code,
+                    "section_name": sec_name,
+                    "days_time": d_time,
+                    "room": room,
+                    "total_seats": int(tot),
+                    "available_seats": int(avail),
+                    "instructor": instr,
+                    "training_mode": tmode,
+                }
+                for k, v in mapping.items():
+                    if k in sec_cols_updated:
+                        cols_s.append(k)
+                        vals_s.append(v)
+                ph_s = ", ".join(["?"] * len(cols_s))
+                cur.execute(
+                    f"INSERT OR IGNORE INTO sections ({', '.join(cols_s)}) VALUES ({ph_s})",
+                    tuple(vals_s),
+                )
+                existing_sections.add(sec_name)
+            except sqlite3.IntegrityError:
+                continue
 
     conn.commit()
     conn.close()
 
 
 def _approve_and_execute_safe(approval_id: int) -> dict:
-    """Backend آمن: يحدث حالة الطلب ويحاول التنفيذ مع إرجاع الحالة في حال الفشل."""
     conn = sqlite3.connect(DB_PATH)
     try:
         cur = conn.cursor()
@@ -312,7 +331,7 @@ def _send_reset_email(to_email: str, code: str) -> tuple[bool, str]:
         return False, "تعذر الإرسال عبر SMTP حالياً؛ تم عرض كود التحقق للمعاينة."
 
 
-_ensure_db_ready()
+_ensure_academy_schema_and_data()
 _init_users_state()
 
 if "authenticated" not in st.session_state:
@@ -331,24 +350,25 @@ if "reset_target_user" not in st.session_state:
     st.session_state.reset_target_user = ""
 
 if "academy_name" not in st.session_state:
-    st.session_state.academy_name = "أكاديمية المنارة التقنية (acadex)"
+    st.session_state.academy_name = "أكاديمية المنارة للتدريب والدورات — acadex"
 if "academy_policy" not in st.session_state:
-    st.session_state.academy_policy = "التثبيت النهائي يتم بعد اعتماد الإدارة، والواجبات والاختبارات لا تُحل نيابة عن الطالب."
+    st.session_state.academy_policy = "التثبيت النهائي في الدورة يتم بعد اعتماد إدارة الأكاديمية، والواجبات والاختبارات لا تُحل نيابة عن المتدرب."
 if "menu_labels" not in st.session_state:
     st.session_state.menu_labels = {
         "tab1": "💬 الاستقبال والتسجيل الذكي",
-        "tab3": "📚 الدورات والشُعب المتاحة",
-        "tab2": "👥 ملفات الطلبة (إدارة)",
+        "tab3": "📚 الدورات والشُعب التدريبية",
+        "tab_plan": "📋 دوراتي وحالة الطلبات",
+        "tab2": "👥 ملفات المتدربين (إدارة)",
         "tab4": "✅ الموافقات والإيصالات (إدارة)",
-        "tab5": "🛠️ إعدادات القوائم والنظام (إدارة)",
+        "tab5": "🛠️ إعدادات القوائم والأكاديمية (إدارة)",
     }
 
 # -------------------- شاشة تسجيل الدخول --------------------
 if not st.session_state.authenticated:
     _, center_col, _ = st.columns([1, 1.45, 1])
     with center_col:
-        st.title("🎓 acadex — تسجيل الدخول")
-        st.caption("منصة إدارة العمليات الأكاديمية الذكية")
+        st.title("🎓 acadex — منصة الأكاديمية التدريبية")
+        st.caption("إدارة الدورات والشُعب والتسجيل الذكي")
 
         if st.session_state.auth_mode == "login":
             with st.container(border=True):
@@ -371,27 +391,27 @@ if not st.session_state.authenticated:
                         st.session_state.user_role = st.session_state.users_db[matched_user]["role"]
                         st.rerun()
                     else:
-                        st.error("اسم المستخدم أو كلمة المرور غير صحيحة.")
+                        st.error("بيانات الدخول غير صحيحة.")
 
                 if st.button("هل نسيت الباسوورد؟", use_container_width=True):
                     st.session_state.auth_mode = "forgot"
                     st.rerun()
 
             with st.container(border=True):
-                st.caption("مزايا الدخول السريع عبر Google و Facebook ضمن الخطة المستقبلية للمنصة (غير مفعّلة في هذه النسخة).")
+                st.caption("الربط السريع عبر Google و Facebook ضمن الخطة المستقبلية للأكاديمية.")
                 c_g, c_f = st.columns(2)
                 c_g.button("Google (قريباً)", disabled=True, use_container_width=True)
                 c_f.button("Facebook (قريباً)", disabled=True, use_container_width=True)
 
             st.info(
                 "**حسابات التجربة:**\n"
-                "- **أدمن (تحكم وتعديل كامل):** `admin` / `acadex-admin`\n"
-                "- **طالب (صفحات الطالب فقط):** `student` / `1234`"
+                "- **إدارة الأكاديمية (صلاحيات تعديل كاملة):** `admin` / `acadex-admin`\n"
+                "- **متدرب / طالب دورات (صفحات المتدرب فقط):** `student` / `1234`"
             )
         else:
             with st.container(border=True):
                 st.subheader("🔑 استعادة كلمة المرور")
-                email_for_reset = st.text_input("البريد الإلكتروني المرتبط بالحساب", placeholder="admin@acadex.local")
+                email_for_reset = st.text_input("البريد الإلكتروني المرتبط بالحساب", placeholder="student@acadex.local")
                 if st.button("إرسال كود التحقق إلى الإيميل", use_container_width=True):
                     found_u = None
                     for uname, udata in st.session_state.users_db.items():
@@ -434,7 +454,7 @@ is_admin = st.session_state.user_role == "admin"
 
 with st.sidebar:
     st.markdown(f"**المستخدم:** `{st.session_state.username}`")
-    st.markdown(f"**الصلاحية:** {'أدمن (صلاحيات كاملة)' if is_admin else 'طالب (عرض ومحادثة فقط)'}")
+    st.markdown(f"**الصلاحية:** {'إدارة الأكاديمية' if is_admin else 'متدرب (عرض ومحادثة)'}")
     if st.button("🚪 تسجيل الخروج", use_container_width=True):
         st.session_state.authenticated = False
         st.session_state.user_role = ""
@@ -443,43 +463,62 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.header("📍 المحافظة والتفضيلات")
+    st.header("📍 المحافظة وتفضيلات الدورة")
     selected_gov = st.radio(
-        "اختر المحافظة / الفرع:",
+        "الفرع / المحافظة:",
         ["عمّان", "إربد", "الزرقاء", "العقبة", "الكرك", "أونلاين (عن بُعد)"],
         index=0,
     )
-    study_mode = st.radio("نظام الدوام:", ["مسائي", "صباحي", "نهاية الأسبوع"], horizontal=True)
-    need_certificate = st.checkbox("شهادة معتمدة", value=True)
-    need_installment = st.checkbox("تقسيط الرسوم", value=False)
-    has_laptop = st.checkbox("لدي جهاز لابتوب", value=True)
+    study_mode = st.radio("الفترة التدريبية:", ["مسائي", "صباحي", "نهاية الأسبوع"], horizontal=True)
+
+    st.write("**خيارات إضافية للدورة:**")
+    need_certificate = st.checkbox("شهادة إتمام معتمدة", value=True)
+    need_installment = st.checkbox("تقسيط رسوم الدورة", value=False)
+    has_laptop = st.checkbox("لدي جهاز لابتوب للتدريب", value=True)
 
     if is_admin:
         st.divider()
-        st.header("⚙️ تحكم الأدمن السريع")
+        st.header("⚙️ تحكم الإدارة السريع")
         st.session_state.academy_name = st.text_input("اسم الأكاديمية", value=st.session_state.academy_name)
-        if st.button("🔄 إعادة ضبط قاعدة البيانات", use_container_width=True):
+        if st.button("🔄 إعادة ضبط وتحديث الدورات", use_container_width=True):
             init_db(reset=True)
-            _ensure_db_ready()
+            _ensure_academy_schema_and_data()
             st.session_state.messages = []
-            st.success("تمت إعادة ضبط قاعدة البيانات وإضافة مواد IT وقواعد البيانات.")
+            st.success("تم تحديث قاعدة البيانات وإضافة جميع الدورات والشُعب.")
             st.rerun()
 
     st.info(
-        "أكواد الطلبة للتجربة:\n"
-        "- `STU-101` (طالب جامعة)\n"
-        "- `STU-102` (طالب غير جامعي)\n"
-        "- `STU-103` (حالة مختلفة)"
+        "أكواد المتدربين للتجربة:\n"
+        "- `STU-101` (قواعد بيانات وبرمجة)\n"
+        "- `STU-102` (تطوير الويب)\n"
+        "- `STU-103` (أمن المعلومات والشبكات)"
     )
 
+# قراءة البيانات المحدثة
 conn = sqlite3.connect(DB_PATH)
 students_df = pd.read_sql_query("SELECT * FROM students", conn)
+courses_df = pd.read_sql_query("SELECT * FROM courses", conn)
 sections_df = pd.read_sql_query(
     """
-    SELECT s.section_id, s.course_code, c.title, c.level, c.fee_jod,
-           s.section_name, s.days_time, s.room, s.total_seats, s.available_seats
+    SELECT
+        s.section_id AS "رقم الشعبة",
+        s.course_code AS "رمز الدورة",
+        c.title AS "اسم الدورة",
+        c.track_name AS "المسار التدريبي",
+        c.duration_weeks AS "المدة (أسابيع)",
+        c.level AS "المستوى",
+        c.fee_jod AS "الرسوم (د.أ)",
+        c.certificate_type AS "الشهادة",
+        s.section_name AS "اسم الشعبة",
+        s.instructor AS "المدرب",
+        s.training_mode AS "نمط التدريب",
+        s.days_time AS "الأيام والوقت",
+        s.room AS "القاعة / المنصة",
+        s.available_seats AS "المقاعد المتاحة",
+        s.total_seats AS "إجمالي المقاعد"
     FROM sections s
     JOIN courses c ON s.course_code = c.code
+    ORDER BY s.course_code, s.section_id
     """,
     conn,
 )
@@ -488,34 +527,38 @@ enrollments_df = pd.read_sql_query("SELECT * FROM enrollments ORDER BY enrollmen
 conn.close()
 
 st.title(f"🎓 {st.session_state.academy_name}")
-st.caption(f"الفرع: {selected_gov} ({study_mode})")
+st.caption(f"الفرع: {selected_gov} | الفترة: {study_mode}")
 
 if is_admin:
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("إجمالي الطلبة", len(students_df))
-    m2.metric("المقاعد المتاحة", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
-    m3.metric("طلبات بانتظار الاعتماد", int((approvals_df["status"] == "PENDING").sum()) if not approvals_df.empty else 0)
-    m4.metric("التسجيلات المعتمدة", len(enrollments_df))
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("الدورات المتاحة", len(courses_df))
+    m2.metric("الشُعب التدريبية", len(sections_df))
+    m3.metric("المقاعد المتاحة", int(sections_df["المقاعد المتاحة"].sum()) if not sections_df.empty else 0)
+    m4.metric("طلبات بانتظار الاعتماد", int((approvals_df["status"] == "PENDING").sum()) if not approvals_df.empty else 0)
+    m5.metric("التسجيلات المعتمدة", len(enrollments_df))
 else:
-    s1, s2 = st.columns(2)
-    s1.metric("الدورات والشُعب المتاحة", len(sections_df))
-    s2.metric("المقاعد المتاحة للتسجيل", int(sections_df["available_seats"].sum()) if not sections_df.empty else 0)
+    s1, s2, s3 = st.columns(3)
+    s1.metric("الدورات التدريبية", len(courses_df))
+    s2.metric("الشُعب المفتوحة", len(sections_df))
+    s3.metric("المقاعد المتاحة", int(sections_df["المقاعد المتاحة"].sum()) if not sections_df.empty else 0)
 
 labels = st.session_state.menu_labels
 
-# الطالب يرى صفحاته فقط؛ الأدمن يرى صفحات الطالب + صفحات الإدارة
+# المتدرب يرى صفحاته فقط؛ الأدمن يرى صفحات المتدرب + صفحات الإدارة
 if is_admin:
-    tab_chat, tab_courses, tab_students, tab_approvals, tab_settings = st.tabs([
+    tab_chat, tab_courses, tab_plan, tab_students, tab_approvals, tab_settings = st.tabs([
         labels["tab1"],
         labels["tab3"],
+        labels["tab_plan"],
         labels["tab2"],
         labels["tab4"],
         labels["tab5"],
     ])
 else:
-    tab_chat, tab_courses = st.tabs([
+    tab_chat, tab_courses, tab_plan = st.tabs([
         labels["tab1"],
         labels["tab3"],
+        labels["tab_plan"],
     ])
     tab_students = None
     tab_approvals = None
@@ -523,12 +566,12 @@ else:
 
 # 1. الاستقبال والتسجيل الذكي
 with tab_chat:
-    st.subheader("مساعد الأكاديمية الذكي")
+    st.subheader("مساعد الأكاديمية الذكي للدورات والتسجيل")
     if "messages" not in st.session_state:
         st.session_state.messages = [
             {
                 "role": "assistant",
-                "content": f"أهلاً بك في **{st.session_state.academy_name}** (فرع {selected_gov}). كيف بقدر أساعدك اليوم؟",
+                "content": f"أهلاً بك في **{st.session_state.academy_name}** (فرع {selected_gov})! احكيلي شو الدورة اللي حابب تسجل فيها أو اكتب كودك (مثل `STU-101`).",
                 "logs": [],
             }
         ]
@@ -541,7 +584,7 @@ with tab_chat:
                     for log in msg["logs"]:
                         st.json(log)
 
-    prompt = st.chat_input("اكتب رسالتك هنا... (مثال: شو دورات قواعد البيانات والـ IT المتاحة أو بدي أسجل أنا STU-101)")
+    prompt = st.chat_input("اكتب رسالتك... (مثال: شو دورات قواعد البيانات والـ IT المتاحة أو بدي أسجل DB-201 أنا STU-101)")
     if prompt:
         st.session_state.messages.append({"role": "user", "content": prompt, "logs": []})
         with st.chat_message("user"):
@@ -549,19 +592,19 @@ with tab_chat:
 
         extra_prefs = []
         if need_certificate:
-            extra_prefs.append("شهادة معتمدة")
+            extra_prefs.append("شهادة إتمام معتمدة")
         if need_installment:
-            extra_prefs.append("تقسيط الرسوم")
+            extra_prefs.append("تقسيط رسوم الدورة")
         if has_laptop:
             extra_prefs.append("لابتوب متوفر")
         prefs_text = "، ".join(extra_prefs) if extra_prefs else "لا يوجد"
 
         with st.chat_message("assistant"):
-            with st.spinner("جاري المعالجة..."):
+            with st.spinner("جاري فحص الدورات والشُعب..."):
                 history_clean = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages[:-1]]
                 context_prefix = (
-                    f"[الأكاديمية: {st.session_state.academy_name} | المحافظة: {selected_gov} | "
-                    f"الدوام: {study_mode} | خيارات: {prefs_text} | السياسة: {st.session_state.academy_policy}]\n"
+                    f"[الأكاديمية: {st.session_state.academy_name} | الفرع: {selected_gov} | "
+                    f"الفترة: {study_mode} | خيارات: {prefs_text} | السياسة: {st.session_state.academy_policy}]\n"
                 )
                 try:
                     result = run_acadex_agent(context_prefix + prompt, history_clean)
@@ -579,95 +622,171 @@ with tab_chat:
 
         st.session_state.messages.append({"role": "assistant", "content": reply_text, "logs": logs})
 
-# 2. الدورات والشُعب + رسم بياني للمقاعد
+# 2. الدورات والشُعب التدريبية
 with tab_courses:
-    st.subheader("الدورات والشُعب المتاحة (تشمل IT وقواعد البيانات)")
-    if not sections_df.empty:
-        st.markdown("#### 📊 توزيع المقاعد المتاحة حسب الشُعب")
-        chart_df = sections_df.set_index("section_name")[["available_seats", "total_seats"]]
-        st.bar_chart(chart_df, height=260)
+    st.subheader("الدورات والشُعب التدريبية المتاحة (IT وقواعد البيانات والبرمجة)")
 
-    st.dataframe(sections_df, use_container_width=True, hide_index=True)
+    f1, f2, f3 = st.columns([2, 1.4, 1])
+    q_search = f1.text_input("ابحث باسم الدورة، المسار، أو اسم المدرب", placeholder="مثال: قواعد البيانات أو IT أو سامي")
+    track_options = ["الكل"] + sorted(sections_df["المسار التدريبي"].dropna().unique().tolist()) if not sections_df.empty else ["الكل"]
+    track_filter = f2.selectbox("تصفية حسب المسار التدريبي", track_options)
+    mode_filter = f3.selectbox("نمط التدريب", ["الكل", "حضوري", "أونلاين", "مدمج"])
+
+    filtered_sec = sections_df.copy()
+    if track_filter != "الكل":
+        filtered_sec = filtered_sec[filtered_sec["المسار التدريبي"] == track_filter]
+    if mode_filter != "الكل":
+        filtered_sec = filtered_sec[filtered_sec["نمط التدريب"].astype(str).str.contains(mode_filter, na=False)]
+    if q_search.strip():
+        q = q_search.strip().lower()
+        mask = pd.Series(False, index=filtered_sec.index)
+        for col in ["رمز الدورة", "اسم الدورة", "اسم الشعبة", "المدرب", "المسار التدريبي"]:
+            mask = mask | filtered_sec[col].astype(str).str.lower().str.contains(q, na=False)
+        filtered_sec = filtered_sec[mask]
+
+    if not filtered_sec.empty:
+        st.markdown("#### 📊 المقاعد المتاحة مقابل إجمالي المقاعد حسب الشُعب")
+        chart_data = filtered_sec.set_index("اسم الشعبة")[["المقاعد المتاحة", "إجمالي المقاعد"]]
+        st.bar_chart(chart_data, height=260)
+
+    st.dataframe(filtered_sec, use_container_width=True, hide_index=True)
 
     if is_admin:
         st.divider()
-        st.markdown("### ➕ إضافة دورة وشعبة جديدة")
-        with st.form("add_course_section_form"):
-            c1, c2, c3 = st.columns(3)
-            c_code = c1.text_input("رمز المساق (مثال: DB-302)")
-            c_title = c2.text_input("اسم الدورة (مثال: إدارة قواعد البيانات المتقدمة)")
-            c_fee = c3.number_input("الرسوم (دينار)", min_value=0.0, value=75.0, step=5.0)
+        st.markdown("### ➕ إضافة دورة وشعبة تدريبية جديدة (صلاحية إدارة)")
+        with st.form("add_academy_course_form"):
+            c1, c2, c3, c4 = st.columns(4)
+            c_code = c1.text_input("رمز الدورة (مثال: DB-401)")
+            c_title = c2.text_input("اسم الدورة (مثال: دورة تصميم قواعد البيانات)")
+            c_track = c3.text_input("المسار التدريبي", value="قواعد البيانات والبيانات")
+            c_weeks = c4.number_input("مدة الدورة (أسابيع)", min_value=1, max_value=24, value=6)
+
+            c5, c6, c7, c8 = st.columns(4)
+            c_level = c5.selectbox("المستوى", ["مبتدئ", "متوسط", "متقدم"])
+            c_fee = c6.number_input("رسوم الدورة (د.أ)", min_value=0.0, value=75.0, step=5.0)
+            s_instr = c7.text_input("اسم المدرب", value="م. طارق المنصور")
+            s_mode = c8.selectbox("نمط التدريب", ["حضوري", "أونلاين", "مدمج"])
 
             s1, s2, s3, s4 = st.columns(4)
-            s_name = s1.text_input("اسم الشعبة", value="شعبة A")
-            s_time = s2.text_input("الموعد", value="أحد وثلاثاء 6:00 مساءً")
-            s_room = s3.text_input("القاعة / المنصة", value="مختبر IT 1")
-            s_seats = s4.number_input("عدد المقاعد", min_value=1, value=20, step=1)
+            s_name = s1.text_input("اسم الشعبة", value="شعبة مسائية A")
+            s_time = s2.text_input("الأيام والوقت", value="أحد وثلاثاء | 18:00 - 20:00")
+            s_room = s3.text_input("القاعة / المنصة", value="مختبر التدريب 1")
+            s_seats = s4.number_input("إجمالي المقاعد", min_value=5, value=30, step=5)
 
             if st.form_submit_button("إضافة الدورة والشعبة"):
                 if c_code.strip() and c_title.strip():
                     c = sqlite3.connect(DB_PATH)
                     try:
                         c.execute(
-                            "INSERT OR REPLACE INTO courses (code, title, level, fee_jod) VALUES (?, ?, ?, ?)",
-                            (c_code.strip().upper(), c_title.strip(), "متوسط", float(c_fee)),
+                            """
+                            INSERT OR REPLACE INTO courses (code, title, level, fee_jod, duration_weeks, track_name, certificate_type)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                c_code.strip().upper(),
+                                c_title.strip(),
+                                c_level,
+                                float(c_fee),
+                                int(c_weeks),
+                                c_track.strip(),
+                                "شهادة إتمام معتمدة",
+                            ),
                         )
                         c.execute(
                             """
-                            INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats)
-                            VALUES (?, ?, ?, ?, ?, ?)
+                            INSERT INTO sections (course_code, section_name, days_time, room, total_seats, available_seats, instructor, training_mode)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-                            (c_code.strip().upper(), s_name.strip(), s_time.strip(), s_room.strip(), int(s_seats), int(s_seats)),
+                            (
+                                c_code.strip().upper(),
+                                s_name.strip(),
+                                s_time.strip(),
+                                s_room.strip(),
+                                int(s_seats),
+                                int(s_seats),
+                                s_instr.strip(),
+                                s_mode,
+                            ),
                         )
                         c.commit()
-                        st.success("تمت إضافة الدورة والشعبة.")
+                        st.success("تمت إضافة الدورة والشعبة بنجاح.")
                         st.rerun()
                     finally:
                         c.close()
                 else:
-                    st.error("أدخل رمز المساق واسم الدورة.")
+                    st.error("أدخل رمز الدورة واسمها.")
 
-# 3. صفحات الأدمن فقط
+# 3. تبويب المتدرب: دوراتي وحالة الطلبات
+with tab_plan:
+    st.subheader("متابعة دوراتي وحالة طلبات التسجيل")
+    stu_lookup = st.selectbox("اختر كود المتدرب لعرض سجله:", ["STU-101", "STU-102", "STU-103"])
+
+    stu_info = students_df[students_df["student_code"] == stu_lookup]
+    if not stu_info.empty:
+        r = stu_info.iloc[0]
+        k1, k2, k3 = st.columns(3)
+        k1.metric("المسار التدريبي", str(r.get("track_or_major", "-")))
+        k2.metric("الهدف التدريبي", str(r.get("course_goal", "-")))
+        k3.metric("الحالة المالية", str(r.get("payment_status", "-")))
+
+    st.markdown("#### ⏳ طلبات التسجيل المرفوعة")
+    stu_apps = approvals_df[approvals_df["student_code"] == stu_lookup] if not approvals_df.empty else pd.DataFrame()
+    if stu_apps.empty:
+        st.info("لا توجد طلبات تسجيل مرفوعة لهذا الكود حالياً. اطلب التسجيل من المساعد الذكي.")
+    else:
+        st.dataframe(stu_apps, use_container_width=True, hide_index=True)
+
+    st.markdown("#### ✅ الدورات المسجلة والمعتمدة")
+    stu_enrs = enrollments_df[enrollments_df["student_code"] == stu_lookup] if not enrollments_df.empty else pd.DataFrame()
+    if stu_enrs.empty:
+        st.caption("لا توجد دورات معتمدة نهائياً بعد.")
+    else:
+        st.dataframe(stu_enrs, use_container_width=True, hide_index=True)
+
+# 4. صفحات الإدارة فقط
 if is_admin and tab_students is not None:
     with tab_students:
-        st.subheader("ملفات الطلبة وحالاتهم")
+        st.subheader("ملفات المتدربين وحالاتهم")
         st.dataframe(students_df, use_container_width=True, hide_index=True)
 
         if not students_df.empty:
             st.divider()
-            st.markdown("### ✏️ تعديل بيانات طالب")
-            selected_stu = st.selectbox("اختر الطالب", students_df["student_code"].tolist())
+            st.markdown("### ✏️ تعديل بيانات متدرب")
+            selected_stu = st.selectbox("اختر المتدرب", students_df["student_code"].tolist(), key="admin_stu_select")
             stu_row = students_df[students_df["student_code"] == selected_stu].iloc[0]
 
             with st.form("edit_student_form"):
                 c1, c2, c3 = st.columns(3)
-                cats = ["طالب جامعة", "طالب غير جامعي", "حالة مختلفة"]
+                cats = ["متدرب منتظم", "متدرب جديد", "مسار مهني"]
                 cur_cat = stu_row.get("student_category")
                 new_cat = c1.selectbox("الفئة", cats, index=cats.index(cur_cat) if cur_cat in cats else 0)
-                new_major = c2.text_input("التخصص / المسار", value=str(stu_row.get("track_or_major", "")))
-                new_pay = c3.text_input("الحالة المالية / الالتزام", value=str(stu_row.get("payment_status", "")))
-                new_att = st.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
+                new_track = c2.text_input("المسار التدريبي", value=str(stu_row.get("track_or_major", "")))
+                new_goal = c3.text_input("الهدف التدريبي", value=str(stu_row.get("course_goal", "")))
 
-                if st.form_submit_button("حفظ تعديلات الطالب"):
+                c4, c5 = st.columns(2)
+                new_pay = c4.text_input("الحالة المالية", value=str(stu_row.get("payment_status", "")))
+                new_att = c5.number_input("نسبة الالتزام (%)", min_value=0.0, max_value=100.0, value=float(stu_row.get("attendance_rate", 90.0)))
+
+                if st.form_submit_button("حفظ تعديلات المتدرب"):
                     c = sqlite3.connect(DB_PATH)
                     try:
                         c.execute(
                             """
                             UPDATE students
-                            SET student_category = ?, track_or_major = ?, payment_status = ?, attendance_rate = ?
+                            SET student_category = ?, track_or_major = ?, course_goal = ?, payment_status = ?, attendance_rate = ?
                             WHERE student_code = ?
                             """,
-                            (new_cat, new_major, new_pay, new_att, selected_stu),
+                            (new_cat, new_track, new_goal, new_pay, new_att, selected_stu),
                         )
                         c.commit()
-                        st.success("تم تحديث بيانات الطالب.")
+                        st.success("تم تحديث بيانات المتدرب.")
                         st.rerun()
                     finally:
                         c.close()
 
 if is_admin and tab_approvals is not None:
     with tab_approvals:
-        st.subheader("طلبات الموافقة البشرية والإيصالات")
+        st.subheader("اعتماد طلبات التسجيل وإصدار الإيصالات")
         if approvals_df.empty:
             st.info("لا توجد طلبات حالياً.")
         else:
@@ -675,7 +794,7 @@ if is_admin and tab_approvals is not None:
                 with st.container(border=True):
                     c1, c2 = st.columns([3, 1])
                     with c1:
-                        st.markdown(f"**طلب #{row['approval_id']}** | الطالب: `{row['student_code']}` | الحالة: **{row['status']}**")
+                        st.markdown(f"**طلب #{row['approval_id']}** | المتدرب: `{row['student_code']}` | الحالة: **{row['status']}**")
                         st.write(row["summary_ar"])
                         st.caption(f"الرسوم: {row['proposed_fee_jod']} دينار | الشعبة: {row['section_id']}")
                     with c2:
@@ -698,7 +817,7 @@ if is_admin and tab_approvals is not None:
                                     c.close()
 
         st.divider()
-        st.subheader("سجل التسجيلات والإيصالات (PDF)")
+        st.subheader("سجل التسجيلات المعتمدة والإيصالات (PDF)")
         st.dataframe(enrollments_df, use_container_width=True, hide_index=True)
         if not enrollments_df.empty:
             for _, erow in enrollments_df.iterrows():
@@ -718,17 +837,25 @@ if is_admin and tab_settings is not None:
         st.subheader("تعديل أسماء القوائم وسياسة الأكاديمية")
         with st.form("menu_settings_form"):
             st.session_state.academy_policy = st.text_area(
-                "سياسة الأكاديمية للوكيل الذكي",
+                "سياسة الأكاديمية (تُمرر للمساعد الذكي)",
                 value=st.session_state.academy_policy,
                 height=90,
             )
             t1 = st.text_input("اسم تبويب المحادثة", value=st.session_state.menu_labels["tab1"])
-            t3 = st.text_input("اسم تبويب الدورات", value=st.session_state.menu_labels["tab3"])
-            t2 = st.text_input("اسم تبويب ملفات الطلبة (إدارة)", value=st.session_state.menu_labels["tab2"])
+            t3 = st.text_input("اسم تبويب الدورات والشُعب", value=st.session_state.menu_labels["tab3"])
+            tp = st.text_input("اسم تبويب دوراتي والطلبات", value=st.session_state.menu_labels["tab_plan"])
+            t2 = st.text_input("اسم تبويب ملفات المتدربين (إدارة)", value=st.session_state.menu_labels["tab2"])
             t4 = st.text_input("اسم تبويب الموافقات (إدارة)", value=st.session_state.menu_labels["tab4"])
             t5 = st.text_input("اسم تبويب الإعدادات (إدارة)", value=st.session_state.menu_labels["tab5"])
 
-            if st.form_submit_button("حفظ إعدادات القوائم والسياسة"):
-                st.session_state.menu_labels = {"tab1": t1, "tab3": t3, "tab2": t2, "tab4": t4, "tab5": t5}
+            if st.form_submit_button("حفظ إعدادات الأكاديمية"):
+                st.session_state.menu_labels = {
+                    "tab1": t1,
+                    "tab3": t3,
+                    "tab_plan": tp,
+                    "tab2": t2,
+                    "tab4": t4,
+                    "tab5": t5,
+                }
                 st.success("تم تحديث القوائم والسياسة.")
                 st.rerun()
