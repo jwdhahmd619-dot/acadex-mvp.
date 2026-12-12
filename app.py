@@ -105,23 +105,39 @@ def _table_exists(table_name: str) -> bool:
 
 
 def _seed_it_and_db_courses(cur):
-    """إضافة مواد تقنية ومواد تخصص IT وقواعد بيانات مع شُعبها بأمان."""
+    """إضافة كورسات وشُعب ومقاعد إضافية في تخصص IT وقواعد البيانات بأمان."""
+    cur.execute("PRAGMA table_info(courses)")
+    course_cols_info = cur.fetchall()
+    course_cols = {r[1] for r in course_cols_info}
+
     extra_courses = [
         ("DB-201", "قواعد البيانات ونمذجة البيانات (SQL)", "متوسط", 70.0),
+        ("DB-302", "إدارة قواعد البيانات وتحسين الاستعلامات", "متقدم", 85.0),
         ("IT-202", "هياكل البيانات والخوارزميات", "متوسط", 75.0),
+        ("IT-205", "معمارية الحاسوب وأنظمة التشغيل", "متوسط", 75.0),
         ("SEC-203", "أساسيات أمن المعلومات والشبكات", "متوسط", 80.0),
         ("WEB-204", "تطوير تطبيقات الويب والواجهات الحديثة", "مبتدئ - متوسط", 75.0),
-        ("CLD-301", "الحوسبة السحابية وإدارة الخوادم (IT)", "متقدم", 90.0),
-        ("AI-205", "مقدمة في الذكاء الاصطناعي وتحليل البيانات", "متوسط", 85.0),
+        ("SE-301", "هندسة البرمجيات وإدارة المشاريع التقنية", "متوسط", 80.0),
+        ("CLD-305", "الحوسبة السحابية وإدارة الخوادم (IT)", "متقدم", 90.0),
+        ("AI-210", "أساسيات الذكاء الاصطناعي وتحليل البيانات", "متوسط", 85.0),
     ]
+
     for code, title, level, fee in extra_courses:
-        cur.execute(
-            """
-            INSERT OR IGNORE INTO courses (code, title, level, fee_jod)
-            VALUES (?, ?, ?, ?)
-            """,
-            (code, title, level, fee),
-        )
+        cur.execute("SELECT 1 FROM courses WHERE code = ?", (code,))
+        if cur.fetchone() is None:
+            cols_to_insert = ["code", "title"]
+            vals_to_insert = [code, title]
+            if "level" in course_cols:
+                cols_to_insert.append("level")
+                vals_to_insert.append(level)
+            if "fee_jod" in course_cols:
+                cols_to_insert.append("fee_jod")
+                vals_to_insert.append(float(fee))
+            placeholders = ", ".join(["?"] * len(cols_to_insert))
+            cur.execute(
+                f"INSERT OR IGNORE INTO courses ({', '.join(cols_to_insert)}) VALUES ({placeholders})",
+                tuple(vals_to_insert),
+            )
 
     cur.execute("PRAGMA table_info(sections)")
     sec_cols = {r[1] for r in cur.fetchall()}
@@ -130,41 +146,61 @@ def _seed_it_and_db_courses(cur):
     }
 
     extra_sections = [
-        ("DB-201", "DB-201 شعبة قواعد البيانات A", "أحد وثلاثاء 5:30 مساءً", "مختبر قواعد البيانات 1", 25, 18),
-        ("DB-201", "DB-201 شعبة قواعد البيانات B", "إثنين وأربعاء 7:00 مساءً", "قاعة افتراضية - أونلاين", 30, 22),
-        ("IT-202", "IT-202 شعبة الخوارزميات A", "سبت وثلاثاء 4:00 عصراً", "مختبر الحاسوب 2", 24, 15),
-        ("SEC-203", "SEC-203 شعبة أمن الشبكات A", "أحد وخميس 6:30 مساءً", "مختبر الشبكات IT", 20, 12),
-        ("WEB-204", "WEB-204 شعبة تطوير الويب A", "إثنين وأربعاء 5:00 مساءً", "مختبر البرمجة 3", 25, 19),
-        ("CLD-301", "CLD-301 شعبة الحوسبة السحابية A", "سبت وأربعاء 7:30 مساءً", "مختبر السحابة IT", 18, 10),
-        ("AI-205", "AI-205 شعبة الذكاء الاصطناعي A", "ثلاثاء وخميس 7:00 مساءً", "مختبر الذكاء الاصطناعي", 22, 14),
+        # قواعد البيانات (شُعب متعددة ومقاعد كبيرة)
+        ("DB-201", "DB-201 شعبة قواعد البيانات A (مسائي)", "أحد وثلاثاء 5:30 مساءً", "مختبر DB 1", 35, 30),
+        ("DB-201", "DB-201 شعبة قواعد البيانات B (أونلاين)", "إثنين وأربعاء 7:00 مساءً", "قاعة افتراضية 1", 40, 35),
+        ("DB-201", "DB-201 شعبة قواعد البيانات C (نهاية الأسبوع)", "السبت 12:00 ظهراً", "مختبر DB 2", 30, 25),
+        ("DB-302", "DB-302 شعبة إدارة قواعد البيانات A", "أحد وخميس 6:30 مساءً", "مختبر DB 1", 30, 24),
+        ("DB-302", "DB-302 شعبة إدارة قواعد البيانات B", "ثلاثاء وأربعاء 5:00 مساءً", "قاعة افتراضية 2", 30, 26),
+
+        # مواد تخصص IT والبرمجة والشبكات
+        ("IT-202", "IT-202 شعبة الخوارزميات A", "سبت وثلاثاء 4:00 عصراً", "مختبر IT 1", 35, 28),
+        ("IT-202", "IT-202 شعبة الخوارزميات B", "أحد وثلاثاء 7:30 مساءً", "مختبر IT 2", 30, 25),
+        ("IT-205", "IT-205 شعبة أنظمة التشغيل A", "إثنين وأربعاء 4:30 عصراً", "مختبر IT 1", 32, 27),
+        ("IT-205", "IT-205 شعبة أنظمة التشغيل B", "السبت 2:30 ظهراً", "قاعة افتراضية 1", 35, 30),
+        ("SEC-203", "SEC-203 شعبة أمن الشبكات A", "أحد وخميس 6:00 مساءً", "مختبر الشبكات IT", 30, 22),
+        ("SEC-203", "SEC-203 شعبة أمن الشبكات B", "إثنين وأربعاء 6:30 مساءً", "مختبر الشبكات IT", 30, 24),
+        ("WEB-204", "WEB-204 شعبة تطوير الويب A", "أحد وثلاثاء 4:30 عصراً", "مختبر البرمجة 3", 35, 29),
+        ("WEB-204", "WEB-204 شعبة تطوير الويب B", "ثلاثاء وخميس 7:00 مساءً", "قاعة افتراضية 2", 35, 31),
+        ("SE-301", "SE-301 شعبة هندسة البرمجيات A", "إثنين وأربعاء 5:30 مساءً", "مختبر IT 2", 30, 25),
+        ("CLD-305", "CLD-305 شعبة الحوسبة السحابية A", "سبت وأربعاء 7:30 مساءً", "مختبر السحابة IT", 28, 20),
+        ("AI-210", "AI-210 شعبة الذكاء الاصطناعي A", "ثلاثاء وخميس 6:30 مساءً", "مختبر الذكاء الاصطناعي", 32, 26),
     ]
 
     for c_code, sec_name, days_time, room, tot, avail in extra_sections:
         if sec_name in existing_names:
             continue
         try:
+            cols_s = []
+            vals_s = []
             if "course_code" in sec_cols:
+                cols_s.append("course_code")
+                vals_s.append(c_code)
+            if "section_name" in sec_cols:
+                cols_s.append("section_name")
+                vals_s.append(sec_name)
+            if "days_time" in sec_cols:
+                cols_s.append("days_time")
+                vals_s.append(days_time)
+            if "room" in sec_cols:
+                cols_s.append("room")
+                vals_s.append(room)
+            if "total_seats" in sec_cols:
+                cols_s.append("total_seats")
+                vals_s.append(int(tot))
+            if "available_seats" in sec_cols:
+                cols_s.append("available_seats")
+                vals_s.append(int(avail))
+
+            if cols_s:
+                placeholders_s = ", ".join(["?"] * len(cols_s))
                 cur.execute(
-                    """
-                    INSERT OR IGNORE INTO sections
-                    (course_code, section_name, days_time, room, total_seats, available_seats)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (c_code, sec_name, days_time, room, tot, avail),
+                    f"INSERT OR IGNORE INTO sections ({', '.join(cols_s)}) VALUES ({placeholders_s})",
+                    tuple(vals_s),
                 )
-            else:
-                cur.execute(
-                    """
-                    INSERT OR IGNORE INTO sections
-                    (section_name, days_time, room, total_seats, available_seats)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (sec_name, days_time, room, tot, avail),
-                )
-            existing_names.add(sec_name)
+                existing_names.add(sec_name)
         except sqlite3.IntegrityError:
             continue
-
 
 def _ensure_db_ready():
     if not os.path.exists(DB_PATH) or not _table_exists("approvals"):
