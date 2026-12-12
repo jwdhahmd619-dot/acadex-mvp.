@@ -1,5 +1,4 @@
-google-genai
-python-dotenv
 streamlit
-reportlab
+openai
 pandas
+python-dotenv
